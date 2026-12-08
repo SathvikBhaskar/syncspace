@@ -200,7 +200,7 @@ export class InvitationsService {
     const tokenHash = this.hashToken(rawToken.trim());
     const now = new Date();
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const invitation = await tx.workspaceInvitation.findUnique({
         where: { tokenHash },
         include: {
@@ -230,13 +230,11 @@ export class InvitationsService {
         invitation.status === InvitationStatus.EXPIRED ||
         invitation.expiresAt <= now
       ) {
-        if (invitation.status === InvitationStatus.PENDING) {
-          await tx.workspaceInvitation.update({
-            where: { id: invitation.id },
-            data: { status: InvitationStatus.EXPIRED },
-          });
-        }
-        throw new BadRequestException('Invitation has expired');
+        return {
+          outcome: 'expired' as const,
+          invitationId: invitation.id,
+          wasPending: invitation.status === InvitationStatus.PENDING,
+        };
       }
 
       if (invitation.email.toLowerCase() !== user.email.toLowerCase()) {
@@ -298,6 +296,7 @@ export class InvitationsService {
       });
 
       return {
+        outcome: 'accepted' as const,
         workspace: invitation.workspace,
         membership: {
           id: membership.id,
@@ -306,6 +305,21 @@ export class InvitationsService {
         },
       };
     });
+
+    if (result.outcome === 'expired') {
+      if (result.wasPending) {
+        await this.prisma.workspaceInvitation.updateMany({
+          where: { id: result.invitationId, status: InvitationStatus.PENDING },
+          data: { status: InvitationStatus.EXPIRED },
+        });
+      }
+      throw new BadRequestException('Invitation has expired');
+    }
+
+    return {
+      workspace: result.workspace,
+      membership: result.membership,
+    };
   }
 
   hashToken(rawToken: string): string {

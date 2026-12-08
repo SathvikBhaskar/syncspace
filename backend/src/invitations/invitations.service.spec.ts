@@ -90,7 +90,9 @@ describe('InvitationsService', () => {
   });
 
   it('rejects expired invitation and transitions it to EXPIRED', async () => {
-    const invUpdate = jest.fn().mockResolvedValue({});
+    const invUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    (prismaMock as { workspaceInvitation: Record<string, jest.Mock> }).workspaceInvitation.updateMany =
+      invUpdateMany;
     prismaMock.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
       cb({
         workspaceInvitation: {
@@ -103,7 +105,6 @@ describe('InvitationsService', () => {
             expiresAt: new Date(Date.now() - 5_000),
             workspace: { id: 'ws-1', name: 'Core', slug: 'core' },
           }),
-          update: invUpdate,
         },
       }),
     );
@@ -111,8 +112,8 @@ describe('InvitationsService', () => {
     await expect(service.acceptInvitation('some-expired-token-value', userBob)).rejects.toThrow(
       BadRequestException,
     );
-    expect(invUpdate).toHaveBeenCalledWith({
-      where: { id: 'inv-2' },
+    expect(invUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'inv-2', status: InvitationStatus.PENDING },
       data: { status: InvitationStatus.EXPIRED },
     });
   });
