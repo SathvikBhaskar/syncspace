@@ -8,6 +8,7 @@ dist/
 build/
 out/
 .vite/
+*.tsbuildinfo
 
 # Environment variables
 .env
