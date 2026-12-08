@@ -1,0 +1,124 @@
+name: SyncSpace CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Lint, Build, Tests & Audit
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: syncspace
+          POSTGRES_PASSWORD: syncspace_ci_password
+          POSTGRES_DB: syncspace_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U syncspace -d syncspace_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://syncspace:syncspace_ci_password@localhost:5432/syncspace_test?schema=public
+      TEST_DATABASE_URL: postgresql://syncspace:syncspace_ci_password@localhost:5432/syncspace_test?schema=public
+      REDIS_HOST: localhost
+      REDIS_PORT: 6380
+      REDIS_DB: 1
+      JWT_ACCESS_SECRET: ci-access-secret-minimum-32-characters-long
+      JWT_REFRESH_SECRET: ci-refresh-secret-minimum-32-characters-long
+      CORS_ORIGIN: http://localhost:5173
+      PORT: 3001
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Generate Prisma client
+        working-directory: backend
+        run: npx prisma generate
+
+      - name: Run database migrations on test database
+        working-directory: backend
+        run: npx prisma migrate deploy
+
+      - name: Lint backend
+        working-directory: backend
+        run: npm run lint
+
+      - name: Build backend
+        working-directory: backend
+        run: npm run build
+
+      - name: Run unit tests
+        working-directory: backend
+        run: npm test
+
+      - name: Run live PostgreSQL + Redis integration tests
+        working-directory: backend
+        run: npm run test:integration
+
+      - name: Run e2e health tests
+        working-directory: backend
+        run: npm run test:e2e
+
+      - name: Audit production dependencies
+        working-directory: backend
+        run: |
+          npm audit --omit=dev --audit-level=critical
+          npm audit --omit=dev || true
+
+  frontend:
+    name: Frontend Lint, Typecheck, Build & Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Typecheck and build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Audit production dependencies
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
