@@ -39,7 +39,14 @@ export function extractMentionedUserIds(body: string): string[] {
 
 export function sanitizeCommentBody(raw: string): string {
   // Remove ASCII control characters except newlines/tabs while preserving safe text content.
-  const cleaned = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+  let stripped = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code === 9 || code === 10 || code === 13 || (code >= 32 && code !== 127)) {
+      stripped += raw[i];
+    }
+  }
+  const cleaned = stripped.trim();
   if (!cleaned) {
     throw new BadRequestException('Comment body cannot be empty');
   }
