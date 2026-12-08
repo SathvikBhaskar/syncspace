@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ActivityModule } from './activity/activity.module';
 import { AuthModule } from './auth/auth.module';
 import { CollaborationEventsModule } from './collaboration/collaboration-events.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
@@ -32,6 +33,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     PrismaModule,
     RedisModule,
     CollaborationEventsModule,
+    ActivityModule,
     HealthModule,
     AuthModule,
     UsersModule,
