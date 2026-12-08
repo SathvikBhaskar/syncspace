@@ -22,6 +22,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let error = 'Internal Server Error';
     let message: string | string[] = 'An unexpected error occurred';
+    let extraFields: Record<string, unknown> | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -36,6 +37,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
           // Preserve structured HealthController payload on 503 degraded responses.
           response.status(status).json(body);
           return;
+        }
+        if ('latestTask' in body) {
+          extraFields = { latestTask: body.latestTask };
         }
         message =
           (body.message as string | string[] | undefined) ?? exception.message ?? message;
@@ -72,6 +76,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: request.originalUrl,
       requestId: request.requestId ?? null,
+      ...extraFields,
     });
   }
 }
