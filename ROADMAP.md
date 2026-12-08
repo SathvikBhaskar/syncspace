@@ -23,11 +23,11 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 | ID | Task | Dependencies | Status | Start | Complete | Acceptance Criteria |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| P1-01 | Inspect dev environment, create repo & mandatory docs | None | IN PROGRESS | 2026-12-08 | — | Git repo initialized; all 18 doc artifacts & ADRs created; `.gitignore` and `.env.example` in place. |
-| P1-02 | Design initial PostgreSQL & Prisma schema | P1-01 | PLANNED | — | — | Normalized schema covering users, sessions/refresh tokens, workspaces, memberships, invitations, documents, versions, comments, boards, columns, tasks, notifications, activity logs; `DATABASE_DESIGN.md` updated. |
-| P1-03 | Initialize NestJS backend & Vite React TS frontend | P1-01 | PLANNED | — | — | Strict TS enabled; ESLint/Prettier configured; health endpoint and Swagger docs wired; frontend renders shell with Tailwind CSS. |
-| P1-04 | Configure Docker Compose (PostgreSQL + Redis) & verify env | P1-02, P1-03 | PLANNED | — | — | `docker-compose.yml` starts Postgres & Redis; Prisma initial migration applies cleanly; backend connects to DB & Redis. |
-| P1-05 | Implement authentication (register, login, JWT + refresh rotation, logout) | P1-04 | PLANNED | — | — | Argon2/bcrypt password hashing; short-lived access JWT; rotating hashed refresh tokens in DB; rate limiting on auth routes; unit & integration tests pass. |
+| P1-01 | Inspect dev environment, create repo & mandatory docs | None | VERIFIED | 2026-12-08 | 2026-12-08 | Git repo initialized; all 18 doc artifacts & ADRs created; `.gitignore` and `.env.example` in place. |
+| P1-02 | Design initial PostgreSQL & Prisma schema | P1-01 | IMPLEMENTED | 2026-12-08 | — | Normalized schema covering users, sessions/refresh tokens, workspaces, memberships, invitations, documents, versions, comments, boards, columns, tasks, notifications, activity logs; `prisma validate` & `prisma generate` passed; `DATABASE_DESIGN.md` updated. |
+| P1-03 | Initialize NestJS backend & Vite React TS frontend | P1-01 | VERIFIED | 2026-12-08 | 2026-12-08 | Strict TS enabled; `oxlint` & `nest build` pass; Jest unit (`3/3`) & e2e (`1/1`) pass; Swagger docs wired; frontend renders shell with Tailwind CSS dark/light theme and builds cleanly. |
+| P1-04 | Configure Docker Compose (PostgreSQL + Redis) & verify env | P1-02, P1-03 | BLOCKED | 2026-12-08 | — | `docker-compose.yml` created for Postgres 16 & Redis 7; blocked on starting Docker Desktop (`com.docker.service`) to run `docker compose up -d` and initial `prisma migrate dev`. |
+| P1-05 | Implement authentication (register, login, JWT + refresh rotation, logout) | P1-04 | PLANNED | — | — | Argon2 password hashing; short-lived access JWT; rotating hashed refresh tokens in DB; rate limiting on auth routes; unit & integration tests pass. |
 | P1-06 | Implement workspace, member RBAC, and team invitation management | P1-05 | PLANNED | — | — | Multi-tenant workspace isolation enforced on backend; roles (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`); invite accept/revoke flows; authz tests pass. |
 
 ---
@@ -70,5 +70,5 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 ## Pending Work & Known Blockers
 
-- **Environment note (2026-12-08):** Docker Desktop Service (`com.docker.service`) is currently stopped and `psql` is not installed locally; Redis 3.0.504 is installed as a Windows service. Docker Desktop will need to be started to bring up PostgreSQL 16 and Redis 7 containers in `P1-04`.
-- **Next Planned Action:** Complete `P1-01` (documentation & ADRs), `P1-02` (database schema design), and `P1-03` (monorepo workspace scaffolding for `backend` and `frontend`).
+- **Environment note (2026-12-08):** Docker Desktop Service (`com.docker.service`) is currently stopped and `psql` is not installed locally; Redis 3.0.504 is installed as a Windows service. Start Docker Desktop so `docker compose up -d` can launch PostgreSQL 16 and Redis 7 containers and run `npx prisma migrate dev --name init` (`P1-04`).
+- **Next Planned Action:** Start Docker Desktop, verify `docker compose up -d` + initial Prisma migration (`P1-04`), verify live `/api/v1/health` against real PostgreSQL + Redis, and begin `P1-05` (Authentication module).

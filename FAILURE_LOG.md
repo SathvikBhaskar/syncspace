@@ -4,4 +4,35 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 
 ---
 
-_No implementation failures recorded yet. Entries will follow the mandatory template (Issue ID, Related Task ID, Date, Expected vs Actual, Sanitized Logs, Reproduction Steps, Hypotheses, Investigation, Root Cause, Alternatives, Fix, Verification, Regression Tests, Resolution Status, Lessons Learned)._
+## ISS-001 — Jest Unit Test Failure with NestJS 12 ESM-Only Core & CJS Ecosystem Packages on Node 24.8.0
+
+- **Issue ID:** ISS-001
+- **Related Task ID:** P1-03
+- **Date Identified:** 2026-12-08
+- **Expected Behavior:** `npm test` executes Jest unit tests cleanly against NestJS controllers and modules.
+- **Actual Behavior:** Running `jest` with `--experimental-vm-modules` failed at test startup when `@nestjs/throttler` (published as CommonJS) executed `require("@nestjs/common")`, which in NestJS 12 is published as ESM-only (`"type": "module"`).
+- **Error Messages / Sanitized Logs:**
+  ```
+  Must use import to load ES Module: .../node_modules/@nestjs/common/index.js
+  The file contains ESM syntax (import/export) that could not be executed as CommonJS...
+  Use Node v24.9+ where Jest supports require(esm) natively
+  at Object.<anonymous> (../node_modules/@nestjs/throttler/src/throttler.decorator.ts:1:1)
+  ```
+- **Steps to Reproduce:**
+  1. Scaffold backend with `@nestjs/cli@12` (`"type": "module"`).
+  2. Install `@nestjs/throttler@^6.8.0` and `jest@^30.5.2` on Node `v24.8.0`.
+  3. Run `node --experimental-vm-modules ./node_modules/jest/bin/jest.js` on a spec file importing `@nestjs/throttler`.
+- **Initial Hypotheses:**
+  1. `jest-runtime` blocks `require(esm)` on Node `<24.9` even though Node `v24.8.0` supports `require(esm)` natively (`node -e "import('./dist/app.module.js')"` succeeded).
+  2. NestJS 12 switched `@nestjs/common` to ESM-only and defaults to Vitest, while ecosystem plugins like `@nestjs/throttler@6.8.0` still ship CommonJS.
+- **Investigation Performed:** Inspected `node_modules/@nestjs/common/package.json` (`"type": "module"`), `node_modules/@nestjs/throttler/package.json` (CJS `dist/index.js`), and `node_modules/jest-runtime/build/index.js` (`createRequireEsmError`). Verified direct Node execution succeeded while Jest VM module loader rejected CJS-to-ESM `require()`.
+- **Root Cause:** Mixed module format across NestJS 12 (`@nestjs/common` ESM-only) and `@nestjs/throttler` (CommonJS) combined with Jest 30 requiring Node `>=24.9` for native `require(esm)` inside `jest-runtime`.
+- **Alternative Solutions Considered:**
+  1. Switch backend unit/integration testing from Jest to Vitest (rejected because Jest is specified in the mandatory tech stack and keeping Jest avoids deviating from stack rules).
+  2. Upgrade host Node.js to 24.9+ (unnecessary external system change for an environment-agnostic repo).
+  3. Standardize backend on NestJS 11 (`@nestjs/common@11`, `@nestjs/core@11`, etc.) with CommonJS compilation and Prisma 7 `moduleFormat = "cjs"`.
+- **Fix Implemented:** Standardized backend on NestJS 11 CommonJS (`@nestjs/common@^11.2.12`, `@nestjs/core@^11.2.12`, etc.), removed `"type": "module"`, set `"module": "commonjs"` in `tsconfig.json`, and configured Prisma `moduleFormat = "cjs"`.
+- **Verification Results:** `oxlint --type-aware src/ test/` passed (0 warnings, 0 errors), `nest build` compiled cleanly, `jest` passed (`3/3` unit tests in `health.controller.spec.ts`), and `jest --config ./test/jest-e2e.config.ts` passed (`1/1` e2e test in `test/app.e2e-spec.ts`).
+- **Regression Tests Added:** `src/health/health.controller.spec.ts` and `test/app.e2e-spec.ts` executed via Jest.
+- **Current Resolution Status:** RESOLVED
+- **Lessons Learned:** Always verify ecosystem module format alignment (`@nestjs/*` + ORM client + test runner) before locking major framework versions; NestJS 12's ESM shift breaks CJS plugins under Jest on Node `<24.9`.

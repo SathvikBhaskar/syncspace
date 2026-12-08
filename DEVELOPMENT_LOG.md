@@ -26,3 +26,32 @@ Chronological engineering log recording implementation activities, decisions, co
 - **Actual Results:** Git repo initialized cleanly; tool versions confirmed.
 - **Remaining Concerns:** Docker Desktop daemon must be started before PostgreSQL container migrations can run (`P1-04`).
 - **Next Action:** Complete ADRs (`DECISIONS/`), write `DATABASE_DESIGN.md`, and scaffold `backend/` (NestJS + Prisma) and `frontend/` (React + Vite + Tailwind).
+
+---
+
+## 2026-12-08 — Session 1 (Continued): Schema, Backend/Frontend Scaffold & Verification
+
+- **Date and Time:** 2026-12-08 22:05 IST
+- **Task ID:** P1-02, P1-03, P1-04
+- **Objective:** Author initial Prisma PostgreSQL schema, scaffold NestJS backend with Prisma/Redis/Swagger/Health and Vite React Tailwind frontend, configure Docker Compose, and run lint/build/test verification.
+- **Files Created or Modified:**
+  - `docker-compose.yml` (PostgreSQL 16 Alpine + Redis 7 Alpine with healthchecks)
+  - `backend/prisma/schema.prisma`, `backend/prisma7.config.ts`, `backend/.env.example`, `backend/package.json`, `backend/tsconfig.json`, `backend/jest.config.ts`, `backend/test/jest-e2e.config.ts`, `backend/.oxlintrc.json`
+  - `backend/src/config/env.validation.ts`, `backend/src/prisma/*`, `backend/src/redis/*`, `backend/src/health/*`, `backend/src/app.module.ts`, `backend/src/main.ts`, `backend/test/app.e2e-spec.ts`
+  - `frontend/vite.config.ts`, `frontend/tsconfig.app.json`, `frontend/index.html`, `frontend/src/index.css`, `frontend/src/lib/utils.ts`, `frontend/src/App.tsx`
+- **Implementation Details:**
+  - Authored complete multi-tenant Prisma schema (`User`, `RefreshToken`, `Workspace`, `WorkspaceMember`, `WorkspaceInvitation`, `Document`, `DocumentUpdate`, `DocumentVersion`, `Board`, `BoardColumn`, `Task`, `Comment`, `Notification`, `ActivityLog`).
+  - Configured Prisma 7 with `@prisma/adapter-pg` and `moduleFormat = "cjs"` inside `src/generated/prisma` (gitignored).
+  - Resolved `ISS-001` (Jest ESM/CJS mismatch with NestJS 12 + `@nestjs/throttler` on Node 24.8.0) by standardizing backend on NestJS 11 CommonJS (`@nestjs/common@^11.2.12`).
+  - Configured Swagger at `/api/docs`, global `ValidationPipe`, Helmet, cookie-parser, ThrottlerGuard, and `/api/v1/health` checking Postgres + Redis.
+  - Configured frontend with Vite 8, React 19, TypeScript strict mode, Tailwind CSS v4, light/dark theme toggle, and backend health connectivity check.
+- **Commands Executed:**
+  - `npx prisma validate && npx prisma generate`
+  - `npm run lint && npm run build && npm test && npm run test:e2e` (in `backend/`)
+  - `npm run lint && npm run build` (in `frontend/`)
+- **Tests Performed & Actual Results:**
+  - Backend: `oxlint` 0 errors/0 warnings; `nest build` succeeded; Jest unit tests `3/3` passed; Jest e2e test `1/1` passed (mocked Prisma/Redis).
+  - Frontend: `oxlint` 0 errors/0 warnings; `tsc -b && vite build` succeeded in 669ms.
+  - Docker check: `docker info` failed because Docker Desktop Service (`com.docker.service`) is stopped on the host.
+- **Remaining Concerns:** `docker compose up -d` and `npx prisma migrate dev --name init` require Docker Desktop to be running.
+- **Next Action:** Start Docker Desktop, bring up Postgres & Redis containers, apply initial Prisma migration (`P1-04`), verify `/api/v1/health` against real services, and begin `P1-05` (Authentication).

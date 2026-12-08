@@ -2,16 +2,24 @@
 
 - **Last Updated:** 2026-12-08
 - **Current Development Phase:** Phase 1 — Foundation
-- **Last Completed Task:** Workspace rules and repository initialization started (`P1-01`)
-- **Last Verified Functionality:** Local toolchain inspected (`Node v24.8.0`, `npm 11.6.0`, `Git 2.42.0`, `Docker 29.7.2`, `Redis 3.0.504`).
-- **Latest Relevant Commit:** Pending initial documentation & scaffold commits.
-- **Current Blockers:** Docker Desktop daemon (`com.docker.service`) is currently stopped; needs to be running to start PostgreSQL container.
-- **Known Issues:** None yet.
-- **Application Startup Commands:** Will be populated once `docker-compose.yml`, `backend/`, and `frontend/` are initialized.
-- **Latest Test Results:** Not yet executed.
+- **Last Completed Task:** `P1-03` (Backend & Frontend scaffolding, Prisma schema, Swagger, Health endpoint, Jest & Vite build verification)
+- **Last Verified Functionality:**
+  - Backend `oxlint --type-aware`, `nest build`, Jest unit (`3/3`), and Jest e2e (`1/1` with mocked Prisma/Redis) pass.
+  - Frontend `oxlint` and `tsc -b && vite build` pass with Tailwind CSS v4 dark/light theme shell.
+  - Prisma 7 schema validates and generates CJS client cleanly (`npx prisma validate`, `npx prisma generate`).
+- **Latest Relevant Commit:** Pending commit of `backend/`, `frontend/`, `docker-compose.yml`, and updated docs.
+- **Current Blockers:** Docker Desktop daemon (`com.docker.service`) is currently stopped on host; needed to start PostgreSQL 16 and Redis 7 containers for `P1-04` (`prisma migrate dev`).
+- **Known Issues:** `ISS-001` resolved (standardized on NestJS 11 CommonJS for Jest compatibility on Node 24.8.0).
+- **Application Startup Commands:**
+  - Infra: `docker compose up -d postgres redis`
+  - Backend: `cd backend && npx prisma migrate dev --name init && npm run start:dev`
+  - Frontend: `cd frontend && npm run dev`
+- **Latest Test Results:** Backend unit `3/3` PASS, Backend e2e (mocked DB/Redis) `1/1` PASS, Backend & Frontend lint/build PASS.
 - **Important File Locations:**
   - Workspace Rules: `../AGENTS.md`
   - Master Plan: `MASTER_INSTRUCTIONS.md`
   - Roadmap: `ROADMAP.md`
-  - Architecture Decisions: `DECISIONS/`
-- **Next Exact Task:** Complete `P1-01` documentation, `P1-02` database schema design, `P1-03` backend/frontend scaffolding, and `P1-04` Docker setup.
+  - Failure Log: `FAILURE_LOG.md`
+  - Database Schema: `backend/prisma/schema.prisma`
+  - Docker Compose: `docker-compose.yml`
+- **Next Exact Task:** Start Docker Desktop, run `docker compose up -d postgres redis`, execute `cd backend && npx prisma migrate dev --name init` (`P1-04`), verify live `GET /api/v1/health`, and start `P1-05` (Auth registration, login, JWT + refresh token rotation).
