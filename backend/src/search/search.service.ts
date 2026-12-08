@@ -106,7 +106,7 @@ export class SearchService {
                 'english',
                 coalesce(d.plain_text, ''),
                 plainto_tsquery('english', ${query}),
-                'MaxWords=20, MinWords=6, ShortWord=2, MaxFragments=1, StartSel=, StopSel='
+                'MaxWords=20, MinWords=6, ShortWord=2, MaxFragments=1, StartSel="", StopSel=""'
               ),
               ''
             ),
@@ -185,7 +185,7 @@ export class SearchService {
                 'english',
                 coalesce(t.description, ''),
                 plainto_tsquery('english', ${query}),
-                'MaxWords=20, MinWords=6, ShortWord=2, MaxFragments=1, StartSel=, StopSel='
+                'MaxWords=20, MinWords=6, ShortWord=2, MaxFragments=1, StartSel="", StopSel=""'
               ),
               ''
             ),
