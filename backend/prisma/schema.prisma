@@ -23,6 +23,7 @@ enum InvitationStatus {
 }
 
 enum TaskPriority {
+  NONE
   LOW
   MEDIUM
   HIGH
@@ -33,7 +34,9 @@ enum NotificationType {
   MENTION
   INVITATION
   TASK_ASSIGNED
+  TASK_UPDATED
   COMMENT_REPLY
+  ROLE_CHANGED
 }
 
 model User {
@@ -54,6 +57,7 @@ model User {
   updatedDocuments    Document[]            @relation("DocumentUpdatedBy")
   documentUpdates     DocumentUpdate[]
   documentVersions    DocumentVersion[]
+  createdBoards       Board[]               @relation("BoardCreatedBy")
   assignedTasks       Task[]                @relation("TaskAssignee")
   createdTasks        Task[]                @relation("TaskCreatedBy")
   comments            Comment[]
@@ -97,6 +101,7 @@ model Workspace {
   invitations   WorkspaceInvitation[]
   documents     Document[]
   boards        Board[]
+  tasks         Task[]
   comments      Comment[]
   notifications Notification[]
   activityLogs  ActivityLog[]
@@ -202,27 +207,35 @@ model DocumentVersion {
 }
 
 model Board {
-  id          String   @id @default(uuid()) @db.Uuid
-  workspaceId String   @map("workspace_id") @db.Uuid
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
   name        String
   description String?
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  isArchived  Boolean   @default(false) @map("is_archived")
+  archivedAt  DateTime? @map("archived_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
 
   workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User?         @relation("BoardCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   columns   BoardColumn[]
+  tasks     Task[]
 
   @@index([workspaceId])
+  @@index([workspaceId, isArchived, updatedAt])
   @@map("boards")
 }
 
 model BoardColumn {
-  id        String   @id @default(uuid()) @db.Uuid
-  boardId   String   @map("board_id") @db.Uuid
-  name      String
-  position  Int
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id         String    @id @default(uuid()) @db.Uuid
+  boardId    String    @map("board_id") @db.Uuid
+  name       String
+  position   Int
+  isArchived Boolean   @default(false) @map("is_archived")
+  archivedAt DateTime? @map("archived_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
 
   board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
   tasks Task[]
@@ -234,39 +247,51 @@ model BoardColumn {
 model Task {
   id          String       @id @default(uuid()) @db.Uuid
   workspaceId String       @map("workspace_id") @db.Uuid
+  boardId     String       @map("board_id") @db.Uuid
   columnId    String       @map("column_id") @db.Uuid
   title       String
   description String?
   priority    TaskPriority @default(MEDIUM)
+  labels      String[]     @default([])
   position    Int
   dueDate     DateTime?    @map("due_date")
+  completedAt DateTime?    @map("completed_at")
+  isArchived  Boolean      @default(false) @map("is_archived")
+  archivedAt  DateTime?    @map("archived_at")
+  version     Int          @default(1)
   assigneeId  String?      @map("assignee_id") @db.Uuid
   createdById String?      @map("created_by_id") @db.Uuid
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
 
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board     Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
   column    BoardColumn @relation(fields: [columnId], references: [id], onDelete: Cascade)
   assignee  User?       @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdBy User?       @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   comments  Comment[]
 
   @@index([columnId, position])
+  @@index([boardId, columnId, position])
   @@index([workspaceId, assigneeId])
   @@index([workspaceId, priority])
+  @@index([workspaceId, isArchived, updatedAt])
   @@map("tasks")
 }
 
 model Comment {
-  id          String    @id @default(uuid()) @db.Uuid
-  workspaceId String    @map("workspace_id") @db.Uuid
-  documentId  String?   @map("document_id") @db.Uuid
-  taskId      String?   @map("task_id") @db.Uuid
-  authorId    String    @map("author_id") @db.Uuid
-  parentId    String?   @map("parent_id") @db.Uuid
-  body        String
-  resolvedAt  DateTime? @map("resolved_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @map("workspace_id") @db.Uuid
+  documentId       String?   @map("document_id") @db.Uuid
+  taskId           String?   @map("task_id") @db.Uuid
+  authorId         String    @map("author_id") @db.Uuid
+  parentId         String?   @map("parent_id") @db.Uuid
+  body             String
+  mentionedUserIds String[]  @default([]) @map("mentioned_user_ids")
+  editedAt         DateTime? @map("edited_at")
+  resolvedAt       DateTime? @map("resolved_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   document  Document? @relation(fields: [documentId], references: [id], onDelete: Cascade)
@@ -291,6 +316,8 @@ model Notification {
   message     String
   entityType  String           @map("entity_type")
   entityId    String           @map("entity_id")
+  dedupeKey   String?          @unique @map("dedupe_key")
+  metadata    Json?
   readAt      DateTime?        @map("read_at")
   createdAt   DateTime         @default(now()) @map("created_at")
 
