@@ -5,6 +5,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { AcceptInvitationPage } from '@/pages/AcceptInvitationPage';
+import { DocumentEditorPage } from '@/pages/DocumentEditorPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ProfileSettingsPage } from '@/pages/ProfileSettingsPage';
 import { RegisterPage } from '@/pages/RegisterPage';
@@ -39,6 +40,10 @@ export function App() {
                   <Route
                     path="/workspaces/:workspaceId/settings"
                     element={<WorkspaceSettingsPage />}
+                  />
+                  <Route
+                    path="/workspaces/:workspaceId/documents/:documentId"
+                    element={<DocumentEditorPage />}
                   />
                 </Route>
               </Route>

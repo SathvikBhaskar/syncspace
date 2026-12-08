@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ChevronDown,
-  FileText,
   Kanban,
   Layers,
   LayoutDashboard,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { CreateWorkspaceModal } from '@/components/CreateWorkspaceModal';
+import { DocumentTree } from '@/components/DocumentTree';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge, RoleBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -203,33 +203,29 @@ export function AppShell() {
             </NavLink>
 
             {!sidebarCollapsed && (
-              <div className="pt-4">
-                <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
-                  Upcoming Phases
-                </p>
-                <div
-                  aria-disabled="true"
-                  className="flex items-center justify-between rounded-md px-2.5 py-2 text-sm text-[hsl(var(--muted-foreground))] opacity-60 cursor-not-allowed"
-                  title="Scheduled for Phase 2 — Real-Time Collaboration"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <FileText className="h-4 w-4 shrink-0" />
-                    Documents
-                  </span>
-                  <Badge>Phase 2</Badge>
+              <>
+                <DocumentTree
+                  workspaceId={activeWorkspace.id}
+                  myRole={activeWorkspace.myRole}
+                  onNavigateItem={() => setMobileMenuOpen(false)}
+                />
+                <div className="pt-4">
+                  <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
+                    Upcoming Phases
+                  </p>
+                  <div
+                    aria-disabled="true"
+                    className="flex items-center justify-between rounded-md px-2.5 py-2 text-sm text-[hsl(var(--muted-foreground))] opacity-60 cursor-not-allowed"
+                    title="Scheduled for Phase 3 — Productivity Features"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Kanban className="h-4 w-4 shrink-0" />
+                      Kanban Board
+                    </span>
+                    <Badge>Phase 3</Badge>
+                  </div>
                 </div>
-                <div
-                  aria-disabled="true"
-                  className="flex items-center justify-between rounded-md px-2.5 py-2 text-sm text-[hsl(var(--muted-foreground))] opacity-60 cursor-not-allowed"
-                  title="Scheduled for Phase 3 — Productivity Features"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Kanban className="h-4 w-4 shrink-0" />
-                    Kanban Board
-                  </span>
-                  <Badge>Phase 3</Badge>
-                </div>
-              </div>
+              </>
             )}
           </nav>
         )}

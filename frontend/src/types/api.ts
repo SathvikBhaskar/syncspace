@@ -69,3 +69,48 @@ export interface ApiErrorPayload {
   path?: string;
   requestId?: string | null;
 }
+
+export interface DocumentMeta {
+  id: string;
+  workspaceId: string;
+  parentId: string | null;
+  createdById: string | null;
+  updatedById: string | null;
+  title: string;
+  generation: number;
+  isArchived: boolean;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  myRole?: WorkspaceRole;
+}
+
+export interface DocumentTreeNode extends DocumentMeta {
+  children: DocumentTreeNode[];
+}
+
+export interface DocumentVersionSummary {
+  id: string;
+  documentId: string;
+  versionNumber: number;
+  label: string | null;
+  plainText: string;
+  createdAt: string;
+  createdBy: {
+    id: string;
+    name: string;
+    email: string;
+    avatarColor: string;
+  } | null;
+}
+
+export interface CollaboratorPresence {
+  socketId: string;
+  userId: string;
+  name: string;
+  avatarColor: string;
+  role: WorkspaceRole;
+  yjsClientId?: number;
+  cursor?: unknown;
+  updatedAt?: number;
+}
