@@ -90,7 +90,62 @@
 
 ---
 
-## Planned Future Benchmarks (Phase 3–4)
+## Phase 3 Productivity, Concurrency & Search Benchmark (2026-12-08)
 
-- Kanban board column/card concurrent move throughput
+### Environment & Software Versions
+
+- **Timestamp:** `2026-12-08T18:18:50.151Z`
+- **Host OS:** `Windows_NT 10.0.26300 (x64)`
+- **CPU:** `AMD Ryzen 5 5600H with Radeon Graphics x 12`
+- **RAM:** `15.34 GB`
+- **Node.js:** `v24.8.0`
+- **PostgreSQL:** `16-alpine` (`syncspace-postgres`, port `5432`, DB `syncspace_test`, `pg_trgm` + GIN FTS/trigram indexes)
+- **Redis:** `7-alpine` (`syncspace-redis`, port `6380`, DB `1`)
+- **Backend Mode:** Compiled production build (`node dist/main.js`, `NODE_ENV=production`)
+- **Backend Process Resource Usage (at end of 1,000-task / 500-doc benchmark):**
+  - Working set (RSS): `337.46 MB`
+  - Cumulative process CPU time: `17.16 s`
+
+### Methodology
+
+- **Script:** `node scripts/benchmark-phase3.mjs`
+- **Database query counts per operation (verified from Prisma/SQL calls):**
+  - `GET /boards/:boardId`: live `WorkspaceMember` + `board` authz (2) + parallel `columns` + `tasks` w/ assignee/comment counts (2) = 4 queries.
+  - `POST /tasks/:taskId/move`: `initialTask` lookup (1) + `$transaction` (`board_columns FOR UPDATE`, live `WorkspaceMember`, fresh `task`, dest `boardColumn`, column siblings, optional rebalance updates, `task.update`, `activityLog.create`).
+  - `GET /workspaces/:workspaceId/search`: 2 auth/member queries + 1 parameterized `UNION ALL` FTS + trigram `$queryRaw` across `documents`, `boards`, and `tasks`.
+
+### Raw Latency & Concurrency Results
+
+| Operation / Workload | Samples | Errors / Collisions | Min (ms) | p50 (ms) | p95 (ms) | Max (ms) | Mean (ms) |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
+| Task Create (`POST /boards/:id/tasks`) | 30 | 0 errors | 30.13 | **32.27** | **41.37** | 64.15 | 34.28 |
+| Board Load (30 tasks, `GET /boards/:id`) | 20 | 0 errors | 16.56 | **17.52** | **43.12** | 50.88 | 20.97 |
+| Task Move (`POST /tasks/:id/move`) | 20 | 0 errors | 32.29 | **35.89** | **36.96** | 58.77 | 36.37 |
+| Real-Time Task Propagation (HTTP -> peer `board:event`) | 20 | 0 missed | 32.29 | **35.90** | **36.96** | 58.78 | 36.38 |
+| Concurrent Distinct Task Moves (10 pairs @ `targetIndex: 0`) | 10 pairs | **0 position collisions** | 53.30 | **55.63** | **90.13** | 90.13 | 62.03 |
+| Concurrent Conflicting Same-Task Moves (`expectedVersion`) | 10 pairs | **10x `200` / 10x `409 Conflict`** | — | — | — | — | — |
+| Comment + `@mention` Persist (`POST /tasks/:id/comments`) | 20 | 0 errors | 28.70 | **30.07** | **44.85** | 51.84 | 32.83 |
+| Real-Time Notification Delivery (comment -> peer `notification:new`) | 20 | 0 missed | 28.70 | **30.07** | **44.86** | 51.84 | 32.83 |
+| Post-Yjs-Edit Search Freshness (WS `document:update` -> `/search` hit) | 10 | **10 / 10 immediate hits** | 49.70 | **51.30** | **63.07** | 63.07 | 53.10 |
+
+### Workspace Search Scaling (`GET /workspaces/:workspaceId/search`)
+
+| Dataset Size in Workspace | Queries | Min (ms) | p50 (ms) | p95 (ms) | Max (ms) | Mean (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **100 Tasks + 100 Documents** (200 items) | 25 | 22.42 | **26.47** | **32.03** | 36.83 | 26.93 |
+| **500 Tasks + 500 Documents** (1,000 items) | 25 | 44.05 | **56.21** | **74.43** | 75.53 | 57.93 |
+| **1,000 Tasks + 500 Documents** (1,500 items) | 25 | 67.57 | **142.06** | **193.75** | 196.88 | 126.91 |
+
+### Observations & Limitations
+
+- **Zero Lost Updates Under Contention:** Deterministic `board_columns FOR UPDATE` locking + optimistic `expectedVersion` produced `0` position collisions across concurrent inserts at `targetIndex: 0` and clean `10`/`10` `409 Conflict` detection when two editors moved the same task concurrently.
+- **Immediate Search Freshness:** Because `DocumentPersistenceService.appendUpdate` extracts and updates `documents.plain_text` inside the same transaction as `document_updates`, `10/10` search queries immediately after `document:update-ack` found the new text in `51.30 ms` median end-to-end latency.
+- **Search Scaling Optimization Target (`142 ms` p50 at 1,500 rows):** Combining `similarity(title, q) > 0.25` and `coalesce(description, '') ILIKE ...` inside `OR` filters limits PostgreSQL's ability to rely solely on the GIN index at larger row counts without trigram `pg_trgm` operator (`%`) rewrites — an ideal, genuine Phase 4 query-plan optimization target alongside Phase 2 `persistQueue` micro-batching.
+
+---
+
+## Planned Future Benchmarks (Phase 4)
+
+- Phase 2 persistence queue optimization (micro-batching / group commits) vs Phase 2 50-editor baseline
+- Phase 3 search `EXPLAIN ANALYZE` optimization (rewriting trigram predicates to `%` + GIN-only branches)
 - Multi-instance Socket.IO Redis Streams adapter fan-out overhead
