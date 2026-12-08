@@ -94,6 +94,14 @@ export function DocumentTree({
     };
   }, [workspaceId, showArchived]);
 
+  useEffect(() => {
+    const handler = () => {
+      void loadTree();
+    };
+    window.addEventListener('syncspace:documents-changed', handler);
+    return () => window.removeEventListener('syncspace:documents-changed', handler);
+  }, [loadTree]);
+
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
       const next = new Set(prev);

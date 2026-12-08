@@ -72,11 +72,20 @@ export function DocumentEditorPage() {
     stateUpdate: Uint8Array;
   } | null>(null);
   const providerRef = useRef<YjsSocketProvider | null>(null);
+  const userRef = useRef(user);
+  const pushToastRef = useRef(pushToast);
+  const navigateRef = useRef(navigate);
+
+  useEffect(() => {
+    userRef.current = user;
+    pushToastRef.current = pushToast;
+    navigateRef.current = navigate;
+  }, [user, pushToast, navigate]);
 
   const loading = Boolean(documentId) && loadedDocId !== documentId;
 
   useEffect(() => {
-    if (!documentId || !workspaceId || !user) return;
+    if (!documentId || !workspaceId || !userRef.current) return;
     let active = true;
 
     Promise.all([
@@ -102,15 +111,16 @@ export function DocumentEditorPage() {
     return () => {
       active = false;
     };
-  }, [documentId, workspaceId, user]);
+  }, [documentId, workspaceId]);
 
   useEffect(() => {
-    if (!docMeta || !user || !workspaceId) return;
+    const activeUser = userRef.current;
+    if (!docMeta || !activeUser || !workspaceId) return;
 
     const generation = restoreSeed?.generation ?? docMeta.generation;
     const nextProvider = new YjsSocketProvider(
       docMeta.id,
-      user,
+      activeUser,
       docMeta.myRole ?? null,
       generation,
       {
@@ -118,15 +128,15 @@ export function DocumentEditorPage() {
           setSnapshot(next);
         },
         onVersionRestored: ({ generation: nextGen, restoredFromVersionNumber, stateUpdate }) => {
-          pushToast(
+          pushToastRef.current(
             `Document restored to v${restoredFromVersionNumber} (gen ${nextGen})`,
             'info',
           );
           setRestoreSeed({ generation: nextGen, stateUpdate });
         },
         onAccessRevoked: (reason) => {
-          pushToast(reason, 'error');
-          navigate(`/workspaces/${workspaceId}`, { replace: true });
+          pushToastRef.current(reason, 'error');
+          navigateRef.current(`/workspaces/${workspaceId}`, { replace: true });
         },
       },
       restoreSeed?.stateUpdate,
@@ -146,7 +156,7 @@ export function DocumentEditorPage() {
         providerRef.current = null;
       }
     };
-  }, [docMeta, user, workspaceId, restoreSeed, pushToast, navigate]);
+  }, [docMeta, workspaceId, restoreSeed]);
 
   const effectiveRole: WorkspaceRole | null = snapshot.role ?? docMeta?.myRole ?? null;
   const canEdit =
@@ -174,6 +184,7 @@ export function DocumentEditorPage() {
       setBreadcrumbs((prev) =>
         prev.map((item) => (item.id === updated.id ? { ...item, title: updated.title } : item)),
       );
+      window.dispatchEvent(new CustomEvent('syncspace:documents-changed'));
       pushToast('Title updated', 'success');
     } catch (err) {
       setTitleDraft(docMeta.title);

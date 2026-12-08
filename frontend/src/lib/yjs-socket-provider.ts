@@ -70,6 +70,7 @@ export class YjsSocketProvider {
   private collaborators: CollaboratorPresence[] = [];
   private errorMessage: string | null = null;
   private pendingAckIds = new Set<string>();
+  private hasLocalUnsyncedEdits = false;
   private awarenessTimer: number | null = null;
   private pendingAwarenessClients = new Set<number>();
 
@@ -78,13 +79,25 @@ export class YjsSocketProvider {
     if (this.socket && !this.socket.connected) {
       this.connectionStatus = 'reconnecting';
       this.emitSnapshot();
-      void this.reconnectWithFreshToken();
+      const token = getAccessToken();
+      if (token) {
+        this.socket.auth = { token };
+        this.socket.connect();
+      } else {
+        void this.reconnectWithFreshToken();
+      }
+    } else if (this.socket?.connected) {
+      this.connectionStatus = 'connected';
+      this.emitSnapshot();
     }
   };
 
   private readonly handleOffline = () => {
     if (this.destroyed) return;
     this.connectionStatus = 'offline';
+    if (this.socket?.connected) {
+      this.socket.disconnect();
+    }
     if (this.pendingAckIds.size > 0) {
       this.saveStatus = 'unsaved';
     }
@@ -138,10 +151,9 @@ export class YjsSocketProvider {
         return;
       }
 
-      const clientUpdateId = crypto.randomUUID();
-      this.pendingAckIds.add(clientUpdateId);
-
       if (this.socket?.connected) {
+        const clientUpdateId = crypto.randomUUID();
+        this.pendingAckIds.add(clientUpdateId);
         this.saveStatus = 'saving';
         this.emitSnapshot();
         this.socket.emit('document:update', {
@@ -151,6 +163,7 @@ export class YjsSocketProvider {
           generation: this.generation,
         });
       } else {
+        this.hasLocalUnsyncedEdits = true;
         this.saveStatus = 'unsaved';
         this.emitSnapshot();
       }
@@ -195,6 +208,7 @@ export class YjsSocketProvider {
     const token = getAccessToken();
     const socket = io(`${WS_URL}/collaboration`, {
       auth: { token: token ?? '' },
+      forceNew: true,
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 500,
@@ -214,10 +228,24 @@ export class YjsSocketProvider {
       });
     });
 
+    socket.on('connect_error', (err: Error) => {
+      if (this.destroyed) return;
+      if (err.message === 'AUTH_REQUIRED' || err.message === 'AUTH_EXPIRED') {
+        this.connectionStatus = 'reconnecting';
+        this.emitSnapshot();
+        void this.reconnectWithFreshToken();
+        return;
+      }
+      this.connectionStatus = navigator.onLine ? 'reconnecting' : 'offline';
+      this.emitSnapshot();
+    });
+
     socket.on('disconnect', () => {
       if (this.destroyed) return;
       this.connectionStatus = navigator.onLine ? 'reconnecting' : 'offline';
       if (this.pendingAckIds.size > 0) {
+        this.pendingAckIds.clear();
+        this.hasLocalUnsyncedEdits = true;
         this.saveStatus = 'unsaved';
       }
       this.emitSnapshot();
@@ -256,6 +284,7 @@ export class YjsSocketProvider {
         // Push any edits created locally while temporarily disconnected if still authorized.
         if (serverSv && canEditRole(this.role)) {
           const missingOnServer = Y.encodeStateAsUpdate(this.doc, serverSv);
+          this.hasLocalUnsyncedEdits = false;
           if (missingOnServer.byteLength > 2) {
             const clientUpdateId = crypto.randomUUID();
             this.pendingAckIds.add(clientUpdateId);
@@ -270,6 +299,7 @@ export class YjsSocketProvider {
             this.saveStatus = 'saved';
           }
         } else {
+          this.hasLocalUnsyncedEdits = false;
           this.pendingAckIds.clear();
           this.saveStatus = 'saved';
         }
@@ -311,7 +341,7 @@ export class YjsSocketProvider {
         if (payload.clientUpdateId) {
           this.pendingAckIds.delete(payload.clientUpdateId);
         }
-        if (this.pendingAckIds.size === 0) {
+        if (this.pendingAckIds.size === 0 && !this.hasLocalUnsyncedEdits) {
           this.saveStatus = 'saved';
         }
         this.emitSnapshot();

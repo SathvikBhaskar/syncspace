@@ -59,8 +59,22 @@ async function main() {
   const backend = spawn('node', ['dist/main.js'], {
     cwd: backendDir,
     env: backendEnv,
-    stdio: 'pipe',
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
+
+  const backendLogs = [];
+  const captureBackendLog = (prefix) => (chunk) => {
+    for (const line of chunk.toString().split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      backendLogs.push(`${prefix}${trimmed}`);
+      if (backendLogs.length > 100) {
+        backendLogs.shift();
+      }
+    }
+  };
+  backend.stdout.on('data', captureBackendLog('[backend] '));
+  backend.stderr.on('data', captureBackendLog('[backend:err] '));
 
   console.log('Starting frontend Vite dev server on :5173...');
   const frontend = spawn(
@@ -71,7 +85,7 @@ async function main() {
     {
       cwd: frontendDir,
       env: { ...process.env, VITE_API_URL: 'http://localhost:3001/api/v1' },
-      stdio: 'pipe',
+      stdio: 'ignore',
     },
   );
 
@@ -80,7 +94,7 @@ async function main() {
     await waitForUrl('http://localhost:5173');
     console.log('Both servers ready. Executing Playwright E2E tests...');
 
-    const pw = spawnSync(
+    const pw = spawn(
       process.platform === 'win32' ? 'cmd.exe' : 'npx',
       process.platform === 'win32'
         ? ['/c', 'npx', 'playwright', 'test']
@@ -91,8 +105,16 @@ async function main() {
       },
     );
 
-    if (pw.status !== 0) {
-      process.exitCode = pw.status ?? 1;
+    const exitCode = await new Promise((resolve) => {
+      pw.on('close', (code) => resolve(code ?? 1));
+    });
+
+    if (exitCode !== 0) {
+      if (backendLogs.length > 0) {
+        console.error('--- Tail of backend logs ---');
+        console.error(backendLogs.join('\n'));
+      }
+      process.exitCode = exitCode;
     }
   } finally {
     killTree(frontend);
