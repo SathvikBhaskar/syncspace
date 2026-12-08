@@ -42,7 +42,7 @@ erDiagram
 ### `users`
 - **PK:** `id` (`UUID`, default `uuid_generate_v4()` / Prisma `uuid()`)
 - **Unique:** `email` (lowercased normalized email)
-- **Columns:** `email`, `passwordHash`, `name`, `avatarColor`, `createdAt`, `updatedAt`
+- **Columns:** `email`, `passwordHash`, `name`, `avatarColor`, `avatarUrl` (nullable), `createdAt`, `updatedAt`
 
 ### `refresh_tokens`
 - **PK:** `id` (`UUID`)

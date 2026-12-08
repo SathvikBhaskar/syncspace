@@ -13,11 +13,16 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1)
   @Max(65535)
-  REDIS_PORT: number = 6379;
+  REDIS_PORT: number = 6380;
 
   @IsOptional()
   @IsString()
   REDIS_PASSWORD?: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(15)
+  REDIS_DB: number = 0;
 
   @IsOptional()
   @IsString()
@@ -26,7 +31,11 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1)
   @Max(65535)
-  PORT: number = 3000;
+  PORT: number = 3001;
+
+  @IsInt()
+  @Min(1)
+  THROTTLE_LIMIT: number = 100;
 
   @IsString()
   @MinLength(1)
