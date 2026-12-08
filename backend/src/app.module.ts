@@ -15,6 +15,7 @@ import { InvitationsModule } from './invitations/invitations.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
+import { SearchModule } from './search/search.module';
 import { UsersModule } from './users/users.module';
 import { WorkspacesModule } from './workspaces/workspaces.module';
 
@@ -46,6 +47,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     DocumentsModule,
     CommentsModule,
     BoardsModule,
+    SearchModule,
   ],
   providers: [
     {
