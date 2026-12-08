@@ -27,8 +27,20 @@
 | TR-014 | Backend Lint & Build | Static Check | 0 errors/warnings in `oxlint --type-aware`, clean `nest build` | 0 warnings, 0 errors (75 files, `435 ms`); `nest build` exited 0 | PASS | Windows / Node v24.8.0 | `cd backend && npm run lint && npm run build` |
 | TR-015 | Frontend Lint & Build | Static Check | Clean `oxlint`, `tsc -b`, and `vite build` | 0 warnings, 0 errors (40 files, `92 ms`); `tsc -b && vite build` exited 0 (`1.00 s`) | PASS | Windows / Node v24.8.0 | `cd frontend && npm run lint && npm run build` |
 
+## Executed Test Runs (Phase 3 Final Gate — 2026-12-08)
+
+| Test ID | Scope / Suite | Type | Expected Behavior | Actual Behavior | Status | Environment | Command |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| TR-016 | Backend Unit Suites (`permissions`, `presence`, `crdt-convergence`, `document-room.manager`, `documents`, `workspaces`, `invitations`, `users`, `health`, `auth`, `notifications`, `comments`, `boards`, `search`) | Unit + Concurrency + CRDT | All 14 suites pass (`49` tests including `restoreVersion` queue serialization, mention parser, `NotificationsService`, `BoardsService` midpoint/rebalance, and `SearchService`) | **14/14 suites, 49/49 tests passed** (`6.109 s`) | PASS | Windows / Node v24.8.0 / Jest | `cd backend && npm test` |
+| TR-017 | `test/phase3-productivity.integration.spec.ts` + Phase 1–2 integration suites (`infra`, `auth-users`, `workspaces-rbac-invitations`, `concurrency`, `documents-collaboration`) | Live Integration + Concurrency + Security + Socket.IO | Board CRUD, safe column delete, all 6 concurrent task move/auth scenarios, Socket.IO `board:event` & `notification:new`, mention validation/isolation, immediate Yjs-to-search freshness, activity logs, plus all Phase 1–2 suites pass against live Postgres 16 + Redis 7 | **6/6 suites, 21/21 tests passed** (`25.175 s`) | PASS | Docker Postgres 16 + Redis 7 + Live Socket.IO | `cd backend && npm run test:integration` |
+| TR-018 | `test/app.e2e-spec.ts` | Backend E2E (Mocked Deps) | `/api/v1/health` returns `200` | **1/1 suite, 1/1 test passed** (`5.984 s`) | PASS | Jest + Supertest | `cd backend && npm run test:e2e` |
+| TR-019 | `phase1.spec.ts` + `phase2-collaboration.spec.ts` + `phase3-productivity.spec.ts` | Full-Stack Multi-Browser Playwright E2E | Phase 1 (1) + Phase 2 (4) + Phase 3 (4: live cross-browser Kanban creation/moves/reload, task assign & `@mention` notifications/replies/read sync, Yjs edit -> `Ctrl+K` search + activity history, `VIEWER` read-only + live removal revocation) | **9/9 Playwright specs passed** (`51.7 s`, Chromium / live `:5173` + `:3001` + Postgres 16 + Redis 7) | PASS | Chromium / Live Vite + NestJS | `node scripts/run-e2e.mjs` |
+| TR-020 | Backend Lint & Build | Static Check | 0 warnings/errors in `oxlint --type-aware`, clean `nest build` | **0 warnings, 0 errors** (101 files, `1.1 s`); `nest build` exited 0 | PASS | Windows / Node v24.8.0 | `cd backend && npm run lint && npm run build` |
+| TR-021 | Frontend Lint & Build | Static Check | Clean `oxlint`, `tsc -b`, and `vite build` | **0 warnings, 0 errors** (51 files, `162 ms`); `tsc -b && vite build` exited 0 (`1.22 s`, `1,084.84 kB` / `329.71 kB` gzip) | PASS | Windows / Node v24.8.0 | `cd frontend && npm run lint && npm run build` |
+
 ## Known Coverage Gaps
 
-- Phase 3–4 features (Kanban boards/columns/cards, document/task comments & `@mentions`, notifications, global search) are not yet implemented or tested.
+- Phase 4 optimization/polish items (`TD-007` frontend route code-splitting, `TD-008` generated `tsvector` + staged FTS/trigram search optimization, `DocumentRoomManager` persistence queue micro-batching) are planned for Phase 4.
+- Selection-anchored inline Tiptap/Yjs range comments and file attachments (`F-16`) remain out of Phase 3 scope.
 - True multi-instance Socket.IO horizontal scaling with `@socket.io/redis-adapter` is deferred (`TD-005`).
 - GitHub Actions workflow `.github/workflows/ci.yml` is configured and its local command equivalents passed, but it has not been executed remotely on GitHub because the repository is local-only.

@@ -58,20 +58,20 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 | ID | Task | Dependencies | Status | Start | Complete | Acceptance Criteria |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| P3-01 | Kanban board management (`BoardsModule`) | P1-06 | IN PROGRESS | 2026-12-08 | — | Workspace-scoped board CRUD, archive/restore, atomic default columns, strict workspace isolation & `VIEWER` read-only enforcement. |
-| P3-02 | Task & column management | P3-01 | PLANNED | — | — | Column create/rename/delete (safe non-empty task migration required), task CRUD, priority/deadline/completion, filtering/sorting. |
-| P3-03 | Drag-and-drop & concurrent task reordering | P3-02 | PLANNED | — | — | `dnd-kit` drag-and-drop + keyboard move; optimistic UI rollback on conflict; deterministic row-locked transactions + `version` check. |
-| P3-04 | Real-time board synchronization | P3-03, P2-04 | PLANNED | — | — | Authorized Socket.IO `board:<id>` subscriptions broadcasting committed board/column/task mutations; removed members unsubscribed live. |
-| P3-05 | Task assignments, labels & deadlines | P3-02 | PLANNED | — | — | Validated same-workspace assignees, labels, due dates, assignment notifications, My Tasks view. |
-| P3-06 | Document & task comments | P3-02, P2-01 | PLANNED | — | — | Unified threaded comment system for docs/tasks, author edit, moderator delete, resolve/reopen, pagination. |
-| P3-07 | User mentions (`@mentions`) | P3-06 | PLANNED | — | — | `@` member autocomplete, stable `@[Name](userId)` ID tokens validated on backend, distinct pills, member mention notifications. |
-| P3-08 | Persistent notifications (`NotificationsModule`) | P3-05, P3-07 | PLANNED | — | — | PostgreSQL-backed notifications (assignments, mentions, replies, role changes) with deduplication, unread count, mark read/all read. |
-| P3-09 | Real-time notifications & notification center UI | P3-08, P2-04 | PLANNED | — | — | Authenticated `user:<id>` Socket.IO delivery, reconnect catch-up, header bell badge, dropdown & full inbox page. |
-| P3-10 | Global workspace search | P2-01, P3-02 | PLANNED | — | — | PostgreSQL FTS (`GIN`) + `pg_trgm` across docs, boards, tasks; documented index freshness strategy; `Ctrl/Cmd+K` command palette. |
-| P3-11 | Workspace activity history (`ActivityModule`) | P3-02, P2-01 | PLANNED | — | — | Paginated non-sensitive audit feed for workspace/doc/board/task actions (`activity_logs`). |
-| P3-12 | Workspace dashboard & shell integration | P3-01..P3-11 | PLANNED | — | — | Genuine overview stats (recent docs/boards, my tasks, upcoming deadlines, completion counts, activity, unread notifications) & sidebar links. |
-| P3-13 | Phase 3 testing & security verification | P3-12 | PLANNED | — | — | Unit, concurrency (all 6 move scenarios), FTS/freshness, Socket.IO real-time integration, & multi-browser Playwright E2E + Phase 1–2 regressions pass. |
-| P3-14 | Phase 3 benchmarking & acceptance gate | P3-13 | PLANNED | — | — | `benchmark-phase3.mjs` search/Kanban/notification metrics recorded in `BENCHMARKS.md`; ADRs & docs synced; `PHASE_3_ACCEPTANCE_REPORT.md` delivered. |
+| P3-01 | Kanban board management (`BoardsModule`) | P1-06 | VERIFIED | 2026-12-08 | 2026-12-08 | Workspace-scoped board CRUD, archive/restore, atomic default columns, strict workspace isolation & `VIEWER` read-only enforcement. |
+| P3-02 | Task & column management | P3-01 | VERIFIED | 2026-12-08 | 2026-12-08 | Column create/rename/delete (safe non-empty task migration required via `moveToColumnId`), task CRUD, priority/deadline/completion, filtering/sorting. |
+| P3-03 | Drag-and-drop & concurrent task reordering | P3-02 | VERIFIED | 2026-12-08 | 2026-12-08 | `@dnd-kit` drag-and-drop + keyboard move; optimistic UI rollback on conflict; deterministic row-locked transactions (`board_columns FOR UPDATE`) + `version` `409 Conflict` check + gapped rebalance (`1024`). |
+| P3-04 | Real-time board synchronization | P3-03, P2-04 | VERIFIED | 2026-12-08 | 2026-12-08 | Authorized Socket.IO `board:<id>` subscriptions broadcasting committed `board:event` mutations; removed members receive `board:access-revoked` and are unsubscribed live. |
+| P3-05 | Task assignments, labels & deadlines | P3-02 | VERIFIED | 2026-12-08 | 2026-12-08 | Validated same-workspace assignees, labels, due dates, assignment notifications, My Tasks view (`/workspaces/:id/tasks/mine`). |
+| P3-06 | Document & task comments | P3-02, P2-01 | VERIFIED | 2026-12-08 | 2026-12-08 | Unified threaded comment system for docs/tasks, author edit, moderator delete, resolve/reopen, cursor pagination (`CommentThreadPanel`). |
+| P3-07 | User mentions (`@mentions`) | P3-06 | VERIFIED | 2026-12-08 | 2026-12-08 | `@` member autocomplete, stable `@[Name](userId)` ID tokens validated on backend against `workspace_members`, safe pill rendering, member mention notifications. |
+| P3-08 | Persistent notifications (`NotificationsModule`) | P3-05, P3-07 | VERIFIED | 2026-12-08 | 2026-12-08 | PostgreSQL-backed notifications (assignments, task updates, mentions, replies, role changes) with `dedupeKey` `skipDuplicates`, unread count, mark read/all read, live membership read isolation. |
+| P3-09 | Real-time notifications & notification center UI | P3-08, P2-04 | VERIFIED | 2026-12-08 | 2026-12-08 | Authenticated `user:<id>` Socket.IO delivery (`notification:new/read/read-all`), reconnect catch-up, header bell badge (`NotificationBell`), dropdown & `/notifications` inbox page. |
+| P3-10 | Global workspace search | P2-01, P3-02 | VERIFIED | 2026-12-08 | 2026-12-08 | PostgreSQL FTS (`GIN` `to_tsvector`) + `pg_trgm` across docs, boards, tasks; immediate synchronous `plainText` freshness on Yjs commit; `Ctrl/Cmd+K` `CommandSearchModal`. |
+| P3-11 | Workspace activity history (`ActivityModule`) | P3-02, P2-01 | VERIFIED | 2026-12-08 | 2026-12-08 | Paginated non-sensitive audit feed for workspace/doc/board/task actions (`activity_logs` + `WorkspaceActivityPage`). |
+| P3-12 | Workspace dashboard & shell integration | P3-01..P3-11 | VERIFIED | 2026-12-08 | 2026-12-08 | Genuine `/dashboard` overview stats (recent docs/boards, my tasks, upcoming deadlines, completion counts, activity, unread notifications) & sidebar/topbar navigation. |
+| P3-13 | Phase 3 testing & security verification | P3-12 | VERIFIED | 2026-12-08 | 2026-12-08 | Unit, concurrency (all 6 move scenarios), FTS/freshness, Socket.IO real-time integration, & multi-browser Playwright E2E + Phase 1–2 regressions pass. |
+| P3-14 | Phase 3 benchmarking & acceptance gate | P3-13 | VERIFIED | 2026-12-08 | 2026-12-08 | `benchmark-phase3.mjs` search/Kanban/notification metrics recorded in `BENCHMARKS.md`; ADRs (`ADR-011`–`ADR-015`) & docs synced; `PHASE_3_ACCEPTANCE_REPORT.md` delivered. |
 
 ---
 
@@ -89,6 +89,6 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 ## Pending Work & Known Blockers
 
-- **Phase 1 & Phase 2 Complete:** All Phase 1 (`P1-01`–`P1-06`) and Phase 2 (`P2-01`–`P2-13`) tasks are `VERIFIED` and documented in `PHASE_1_ACCEPTANCE_REPORT.md` and `PHASE_2_ACCEPTANCE_REPORT.md`.
-- **Host Port Mapping Note:** Docker Redis binds to host port `6380` (`6380:6379`) and NestJS binds to `PORT=3001` so existing unrelated processes on host ports `6379` and `3000` remain undisturbed.
-- **Next Planned Action:** Await project owner authorization to begin Phase 3 (`P3-01`: Kanban task board, comments/`@mentions`, notifications, global search). Note: `P3-02` (document version history & safe restoration) was brought forward and completed as part of Phase 2 (`P2-09`).
+- **Phase 1, Phase 2 & Phase 3 Complete:** All Phase 1 (`P1-01`–`P1-06`), Phase 2 (`P2-01`–`P2-13`), and Phase 3 (`P3-01`–`P3-14`) tasks are `VERIFIED` and documented in `PHASE_1_ACCEPTANCE_REPORT.md`, `PHASE_2_ACCEPTANCE_REPORT.md`, and `PHASE_3_ACCEPTANCE_REPORT.md`.
+- **Host Port Mapping Note:** Docker Redis binds to host port `6380` (`6380:6379`) and NestJS binds to `PORT=3001` so existing unrelated processes on host ports `6379` and `3000` remain undisturbed (`TD-001`).
+- **Next Planned Action:** Await project owner authorization to begin **Phase 4 (`P4-01`–`P4-05` — UI/accessibility polish, collaboration persistence queue micro-batching & search query optimization (`TD-008`), frontend bundle code-splitting (`TD-007`), full-stack Docker Compose/CI verification, and `FINAL_REPORT.md`)**.

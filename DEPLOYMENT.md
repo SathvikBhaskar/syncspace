@@ -90,6 +90,9 @@ node scripts/benchmark-phase1.mjs
 
 # Phase 2 Socket.IO / Yjs collaboration & convergence benchmark (2–50 concurrent editors)
 node scripts/benchmark-phase2.mjs
+
+# Phase 3 Kanban concurrency, real-time board/notification latency, and PG search scaling benchmark
+node scripts/benchmark-phase3.mjs
 ```
 
 ## CI/CD

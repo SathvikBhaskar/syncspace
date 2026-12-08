@@ -28,18 +28,29 @@
 | Oversized, malformed, or flooding WebSocket payloads | `maxHttpBufferSize: 512 KB`, per-update cap `MAX_UPDATE_BYTES = 256 KB`, awareness cap `8 KB`, malformed Yjs decoder catch (`MALFORMED_UPDATE`), per-socket rate limits (`60 updates/sec`, `30 presence/sec`), and room persist queue cap (`200`) | Verified in `document-room.manager.spec.ts` & `documents-collaboration.integration.spec.ts` |
 | Stored XSS via rich-text links | Safe link scheme sanitization (`sanitizeSafeUrl` in `frontend/src/lib/url.ts`) blocks `javascript:`/`data:` URLs while Tiptap renders schema-constrained ProseMirror nodes without unsafe `dangerouslySetInnerHTML` | Verified by code inspection & `npm run build` |
 
-## 3. Dependency Vulnerability Audit (2026-12-08)
+## 3. Phase 3 Productivity, Kanban, Comments, Notifications & Search Security Controls
 
-Executed after all Phase 2 dependency additions (`yjs`, `y-protocols`, `socket.io`, `socket.io-client`, `@tiptap/*`) without running `npm audit fix --force`:
+| Threat | Mitigation Implemented | Verification |
+| :--- | :--- | :--- |
+| Unauthorized Kanban board/column/task mutation or cross-tenant IDOR | Workspace-prefixed routes guard via `WorkspaceMemberGuard` + `WorkspacePermissionsGuard`; item routes (`/boards/:id`, `/tasks/:id`, `/tasks/:id/move`) query live `WorkspaceMember` permissions inside `BoardsService` transactions; `VIEWER` blocked from writes | Verified in `boards.service.spec.ts`, `phase3-productivity.integration.spec.ts`, and Playwright E2E |
+| Unauthorized `board:<id>` WebSocket room subscription or stale member listening | `CollaborationGateway.handleBoardJoin` validates `UUID` and checks live `WorkspaceMember` via `CollaborationAuthService.authorizeBoardJoin`; workspace removals emit `board:access-revoked` and leave `board:<id>` | Verified in `phase3-productivity.integration.spec.ts` |
+| Lost-update overwrites or deadlocks on concurrent task moves | Deterministic sorted `board_columns FOR UPDATE` locks eliminate AB/BA deadlocks; optional `expectedVersion` returns HTTP `409 Conflict` with `latestTask` instead of overwriting | Verified in `boards.service.spec.ts` & all 6 concurrent move specs in `phase3-productivity.integration.spec.ts` |
+| Cross-workspace `@mention` spoofing / assignee injection / XSS in comments | `CommentsService` parses `@[Name](uuid)`, strips control characters, validates referenced users against `workspace_members`, excludes self-mentions, and ignores out-of-workspace targets; `BoardsService` validates assignee membership; UI renders mention pills safely without HTML injection | Verified in `comments.service.spec.ts` & `phase3-productivity.integration.spec.ts` |
+| Removed member retaining visibility into restricted workspace notifications | `NotificationsService` read/unread queries filter by `workspace.members.some({ userId })` so removed users stop seeing notifications belonging to revoked workspaces | Verified in `notifications.service.spec.ts` & `phase3-productivity.integration.spec.ts` |
+| SQL injection or tenant leakage in PostgreSQL FTS/trigram search | `SearchService` validates workspace membership (`WORKSPACE_READ`), uses parameterized `$queryRaw` queries exclusively, scopes strictly by `workspace_id`, and hides archived items by default | Verified in `search.service.spec.ts` & `phase3-productivity.integration.spec.ts` |
+
+## 4. Dependency Vulnerability Audit (Updated 2026-12-08)
+
+Executed after Phase 3 (`@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`) without running `npm audit fix --force` (`0` new vulnerabilities introduced by `@dnd-kit`):
 
 - **Backend (`cd backend && npm audit`):** `25 vulnerabilities (19 moderate, 6 high, 0 critical)`:
   - `19 moderate` (`glob <=14.0.5`, `minimatch 7.0.0–11.0.7`): dev/test dependencies only (`@nestjs/cli` and `jest` test runner).
   - `3 high` (`ws 8.0.0–8.22.2`, `GHSA-37g9-w4hg-h9qr` via `socket.io-client` -> `engine.io-client`): `devDependencies` only (used in integration tests, never loaded in the NestJS server runtime).
-  - `3 high` (`effect <=3.22.0`, `GHSA-7589-6fvf-x4pw` via `prisma` -> `@prisma/config`): present in `npm audit --omit=dev` because Prisma CLI metadata declares transitive dependencies; `prisma` CLI is invoked only for offline migrations/client generation, never inside NestJS HTTP/WebSocket request paths (`TD-002`).
+  - `3 high` (`effect <=3.22.0` [`3.20.0`], `GHSA-7589-6fvf-x4pw` via `prisma@7.10.1` -> `@prisma/config`): present in `npm audit --omit=dev` because Prisma CLI metadata declares transitive dependencies; `prisma` CLI is invoked only for offline migrations/client generation, never inside NestJS HTTP/WebSocket request paths (`TD-002`).
 - **Frontend (`cd frontend && npm audit` and `npm audit --omit=dev`):** `3 high severity vulnerabilities (0 moderate, 0 critical)`:
-  - `ws 8.0.0–8.22.2` (`GHSA-37g9-w4hg-h9qr` Memory exhaustion DoS via unbounded automatic pong responses) pulled transitively by `socket.io-client -> engine.io-client -> ws`. In browser builds (`vite build`), `engine.io-client` uses native browser `WebSocket` rather than the Node.js `ws` package (`ws` is excluded from client browser bundles). Tracked in `TECHNICAL_DEBT.md` (`TD-006`).
+  - `ws 8.0.0–8.22.2` (`8.21.3` installed; `GHSA-37g9-w4hg-h9qr` Memory exhaustion DoS via unbounded automatic pong responses) pulled transitively by `socket.io-client@4.8.4 -> engine.io-client -> ws`. In browser builds (`vite build`), `engine.io-client` uses native browser `WebSocket` rather than the Node.js `ws` package (`ws` is excluded from client browser bundles). Tracked openly in `TECHNICAL_DEBT.md` (`TD-006`).
 
-## 4. Known Unresolved Risks (Deferred to Later Phases)
+## 5. Known Unresolved Risks (Deferred to Phase 4 / Beyond)
 
-- Throttler storage (`@nestjs/throttler`) and `DocumentRoomManager` / `CollaborationEventsService` operate per Node instance (`TD-004`, `TD-005`), requiring Redis-backed throttler storage + Redis Streams Socket.IO adapter when scaling horizontally across multiple backend replicas.
-- Server-side HTML sanitization on arbitrary export/comment rich text (when comments/attachments are introduced in Phase 3).
+- Throttler storage (`@nestjs/throttler`) and `DocumentRoomManager` / `CollaborationEventsService` operate per Node instance (`TD-004`, `TD-005`), requiring Redis-backed throttler storage + Redis Streams / `@socket.io/redis-adapter` when scaling horizontally across multiple backend replicas.
+- Comments are intentionally plain text + validated `@[Name](uuid)` tokens (`ADR-014`); if rich-text comments are introduced later, server-side HTML sanitization will be required.

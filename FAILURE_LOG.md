@@ -193,3 +193,27 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Verification Results:** Two consecutive runs of `cd syncspace && node scripts/run-e2e.mjs` passed 5/5 tests cleanly (23.7s and 21.4s).
 - **Regression Tests Added:** `scripts/run-e2e.mjs` full 5-spec verification across consecutive runs.
 - **Current Resolution Status:** RESOLVED
+
+---
+
+## ISS-008 — PostgreSQL 16 Rejected Unquoted Empty `ts_headline` Delimiters (`42601`)
+
+- **Issue ID:** ISS-008
+- **Related Task ID:** P3-10 / P3-13
+- **Date Identified:** 2026-12-08
+- **Expected Behavior:** PostgreSQL `ts_headline` returns plain-text search snippets without HTML highlight tags when querying workspace documents and tasks.
+- **Actual Behavior:** `GET /api/v1/workspaces/:workspaceId/search` failed with `500 Internal Server Error` and PostgreSQL SQLSTATE `42601`.
+- **Error Messages / Sanitized Logs:**
+  ```
+  PrismaClientKnownRequestError: Raw query failed. Code: `42601`.
+  Message: `invalid parameter list format: "MaxWords=20, MinWords=6, ShortWord=2, MaxFragments=1, StartSel=, StopSel="`
+  ```
+- **Steps to Reproduce:** Execute `SearchService.searchWorkspace` against PostgreSQL 16 with unquoted empty `StartSel=, StopSel=` in `ts_headline` options.
+- **Initial Hypotheses:** PostgreSQL `parse_tsdebug`/option parser requires explicit empty quotes (`StartSel="", StopSel=""`) rather than empty token values after `=`.
+- **Investigation Performed:** Inspected live NestJS exception log in `phase3-productivity.integration.spec.ts` against PostgreSQL 16-alpine.
+- **Root Cause:** Unquoted empty `StartSel=, StopSel=` syntax in the `ts_headline` option string is invalid in PostgreSQL.
+- **Alternative Solutions Considered:** Stripping `<b>`/`</b>` in TypeScript after `ts_headline`; quoting empty delimiters `StartSel="", StopSel=""` directly in SQL avoids mutating user text that contains literal `<b>`.
+- **Fix Implemented:** Changed both `ts_headline` calls in `backend/src/search/search.service.ts` to `'MaxWords=20, MinWords=6, ShortWord=2, MaxFragments=1, StartSel="", StopSel=""'`.
+- **Verification Results:** `npm run test:integration` passed all 6 suites / 21 tests including live Yjs-edit-to-search freshness, and Playwright E2E `Ctrl+K` search test passed cleanly.
+- **Regression Tests Added:** `backend/test/phase3-productivity.integration.spec.ts` ("indexes recently edited collaborative documents for immediate workspace search...") and `frontend/e2e/phase3-productivity.spec.ts`.
+- **Current Resolution Status:** RESOLVED

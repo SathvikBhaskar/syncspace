@@ -136,3 +136,74 @@ All document routes require `JwtAuthGuard`. Workspace-scoped routes enforce `Wor
 | `presence:update` | `{ documentId, socketId, userId, name, avatarColor, role, yjsClientId?, awarenessUpdate? }` | Broadcasts collaborator cursor/awareness frame |
 | `presence:leave` | `{ documentId, socketId, userId }` | Signals collaborator departure |
 | `document:error` | `{ code, message, documentId?, clientUpdateId?, currentGeneration? }` | Error codes: `ORIGIN_FORBIDDEN`, `AUTH_REQUIRED`, `AUTH_EXPIRED`, `FORBIDDEN`, `INVALID_PAYLOAD`, `NOT_IN_ROOM`, `PAYLOAD_TOO_LARGE`, `MALFORMED_UPDATE`, `STALE_GENERATION`, `QUEUE_FULL`, `PERSISTENCE_FAILED`, `RATE_LIMITED`, `JOIN_FAILED` |
+
+---
+
+## Boards, Columns, Tasks & Dashboard (`/api/v1/...`)
+
+All board/task routes require `JwtAuthGuard`. Workspace-prefixed routes enforce `WorkspaceMemberGuard` + `WorkspacePermissionsGuard`; item-scoped routes verify live workspace membership and permissions inside `BoardsService`.
+
+| Method | Path | Required Permission | Request Body / Query / Notes | Status Codes |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/workspaces/:workspaceId/boards` | `CONTENT_WRITE` | `{ name, description?, columns? }` — creates starter columns (`1024..5120`) if omitted | `201` `BoardDetail`, `400`, `403` |
+| `GET` | `/workspaces/:workspaceId/boards` | `WORKSPACE_READ` | Query `?includeArchived=true\|false` | `200` `Board[]`, `403` |
+| `GET` | `/workspaces/:workspaceId/tasks/mine` | `WORKSPACE_READ` | Tasks assigned to the caller across active boards | `200` `Task[]`, `403` |
+| `GET` | `/workspaces/:workspaceId/dashboard` | `WORKSPACE_READ` | Genuine workspace metrics (`counts`, `recentDocs`, `boards`, `myTasks`, `upcomingDeadlines`, `recentActivity`, `unreadNotifications`) | `200` `DashboardSummary`, `403` |
+| `GET` | `/boards/:boardId` | `WORKSPACE_READ` | Full board with ordered columns & tasks | `200` `BoardDetail`, `403`, `404` |
+| `PATCH` | `/boards/:boardId` | `CONTENT_WRITE` | `{ name?, description? }` | `200` `Board`, `400`, `403`, `404` |
+| `POST` | `/boards/:boardId/archive` | `CONTENT_WRITE` | Archives board (`isArchived = true`) | `200` `Board`, `403`, `404` |
+| `POST` | `/boards/:boardId/restore` | `CONTENT_WRITE` | Restores archived board | `200` `Board`, `403`, `404` |
+| `DELETE` | `/boards/:boardId` | `OWNER` or `ADMIN` | Permanently deletes board and disconnects/closes active board room | `200`, `403`, `404` |
+| `POST` | `/boards/:boardId/columns` | `CONTENT_WRITE` | `{ name }` | `201` `BoardColumn`, `400`, `403`, `404` |
+| `PATCH` | `/boards/:boardId/columns/:columnId` | `CONTENT_WRITE` | `{ name }` | `200` `BoardColumn`, `400`, `403`, `404` |
+| `POST` | `/boards/:boardId/columns/reorder` | `CONTENT_WRITE` | `{ orderedColumnIds: UUID[] }` — atomic reorder across all active board columns | `200`, `400`, `403`, `404` |
+| `DELETE` | `/boards/:boardId/columns/:columnId` | `CONTENT_WRITE` | Query `?moveToColumnId=UUID` required if column contains tasks | `200`, `400`, `403`, `404` |
+| `POST` | `/boards/:boardId/tasks` | `CONTENT_WRITE` | `{ columnId, title, description?, priority?, labels?, dueDate?, assigneeId? }` | `201` `Task`, `400`, `403`, `404` |
+| `PATCH` | `/tasks/:taskId` | `CONTENT_WRITE` | `{ title?, description?, priority?, labels?, dueDate?, assigneeId?, completed?, expectedVersion? }` (`409` includes `latestTask`) | `200` `Task`, `400`, `403`, `404`, `409` |
+| `POST` | `/tasks/:taskId/move` | `CONTENT_WRITE` | `{ targetColumnId, beforeTaskId?, afterTaskId?, targetPosition?, expectedVersion? }` — row-locked + auto-rebalances gaps `<= 1` (`409` returns `latestTask`) | `200` `Task`, `400`, `403`, `404`, `409` |
+| `POST` | `/tasks/:taskId/archive` | `CONTENT_WRITE` | Archives task | `200` `Task`, `403`, `404` |
+| `POST` | `/tasks/:taskId/restore` | `CONTENT_WRITE` | Restores archived task | `200` `Task`, `403`, `404` |
+| `DELETE` | `/tasks/:taskId` | `CONTENT_WRITE` | Permanently deletes task | `200`, `403`, `404` |
+
+---
+
+## Comments & Mentions (`/api/v1/...`)
+
+| Method | Path | Required Permission | Notes | Status Codes |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/documents/:documentId/comments` | `WORKSPACE_READ` | Cursor-paginated comments + replies (`?limit=20&cursor=UUID`) | `200`, `403`, `404` |
+| `POST` | `/documents/:documentId/comments` | `CONTENT_WRITE` | `{ body, parentId? }`; parses/validates `@[Name](uuid)` against workspace members | `201`, `400`, `403`, `404` |
+| `GET` | `/tasks/:taskId/comments` | `WORKSPACE_READ` | Cursor-paginated task comments + replies (`?limit=20&cursor=UUID`) | `200`, `403`, `404` |
+| `POST` | `/tasks/:taskId/comments` | `CONTENT_WRITE` | `{ body, parentId? }`; triggers mention/reply notifications | `201`, `400`, `403`, `404` |
+| `PATCH` | `/comments/:commentId` | Author + `CONTENT_WRITE` | `{ body }` — edits authored comment (`editedAt` stamped) | `200`, `400`, `403`, `404` |
+| `DELETE` | `/comments/:commentId` | Author, `OWNER`, or `ADMIN` | Deletes comment | `200`, `403`, `404` |
+| `POST` | `/comments/:commentId/resolve` | `CONTENT_WRITE` | Marks thread resolved (`resolvedAt`) | `200`, `403`, `404` |
+| `POST` | `/comments/:commentId/reopen` | `CONTENT_WRITE` | Reopens resolved thread | `200`, `403`, `404` |
+
+---
+
+## Notifications, Activity & Workspace Search (`/api/v1/...`)
+
+| Method | Path | Auth / Permission | Notes | Status Codes |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/notifications` | `JwtAuthGuard` | Query `?unreadOnly=true\|false&limit=20&cursor=UUID`; filtered by live `workspace_members` | `200` |
+| `GET` | `/notifications/unread-count` | `JwtAuthGuard` | `{ unreadCount: number }` | `200` |
+| `PATCH` | `/notifications/:notificationId/read` | `JwtAuthGuard` | Marks owned notification read and emits `notification:read` | `200`, `404` |
+| `PATCH` | `/notifications/read-all` | `JwtAuthGuard` | Marks all user unread notifications read and emits `notification:read-all` | `200` |
+| `GET` | `/workspaces/:workspaceId/activity` | `WORKSPACE_READ` | Query `?limit=25&cursor=UUID`; paginated workspace audit history | `200`, `403` |
+| `GET` | `/workspaces/:workspaceId/search` | `WORKSPACE_READ` | Query `?q=...&type=all\|document\|board\|task&limit=...&offset=...&includeArchived=false`; PG FTS + `pg_trgm` ranked results with snippets | `200`, `400`, `403` |
+
+---
+
+## Phase 3 WebSocket Extensions (`/collaboration` Namespace)
+
+- **Automatic User Room:** Authenticated sockets automatically join `user:<userId>` in `handleConnection`.
+- **Client -> Server Events:** `board:join` (`{ boardId: UUID }`), `board:leave` (`{ boardId: UUID }`).
+- **Server -> Client Events:**
+  - `board:joined` (`{ boardId, workspaceId, role, isArchived }`)
+  - `board:error` (`{ code, message, boardId? }`)
+  - `board:event` (`{ eventId, workspaceId, boardId, type, actorId, payload }`)
+  - `board:role-updated` (`{ boardId, workspaceId, role }`)
+  - `board:access-revoked` (`{ boardId, reason }`)
+  - `comment:event` (`{ workspaceId, entityType, entityId, commentId, action }`)
+  - `notification:new` (notification payload), `notification:read` (`{ userId, notificationId, readAt }`), `notification:read-all` (`{ userId, readAt }`)

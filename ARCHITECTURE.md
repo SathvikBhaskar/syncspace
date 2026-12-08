@@ -1,15 +1,15 @@
 # SyncSpace — System Architecture
 
-> **Status:** Phase 2 Verified (Foundation, Auth, Workspaces, RBAC, Invitations, Hierarchical Documents, Yjs CRDT + Socket.IO Real-Time Collaboration, Redis Presence, Version History & Restoration). Phase 3–4 components marked as planned.
+> **Status:** Phase 3 Verified (Foundation, Auth, Workspaces, RBAC, Invitations, Hierarchical Documents, Yjs CRDT + Socket.IO Real-Time Collaboration, Redis Presence, Version History & Restoration, Kanban Boards, Concurrent Task Reordering, Real-Time Board/Notification Sync, Comments & `@mentions`, Activity History, and PostgreSQL FTS + Trigram Search). Phase 4 polish & optimization pending.
 
 ## 1. High-Level System Diagram
 
 ```mermaid
 flowchart LR
-    Client["React 19 + Tiptap v3 + Yjs Client (:5173)\n(In-memory JWT + HttpOnly Refresh Cookie\n+ YjsSocketProvider + Web Locks/BroadcastChannel)"]
-    API["NestJS 11 REST API (:3001/api/v1)\n(Auth, Users, Workspaces, RBAC, Invitations, Documents & Versions)"]
-    WS["NestJS Socket.IO Gateway (:3001/collaboration)\n(DocumentRoomManager, Yjs Sync, Awareness, Presence)"]
-    PG[("PostgreSQL 16 (:5432)\n(Prisma 7 + documents / document_updates / document_versions)")]
+    Client["React 19 + Tiptap v3 + Yjs + dnd-kit (:5173)\n(In-memory JWT + HttpOnly Refresh Cookie\n+ YjsSocketProvider + WorkspaceSocketClient)"]
+    API["NestJS 11 REST API (:3001/api/v1)\n(Auth, Users, Workspaces, Invitations, Docs/Versions,\nBoards/Tasks, Comments, Notifications, Activity, Search)"]
+    WS["NestJS Socket.IO Gateway (:3001/collaboration)\n(doc:<id>, board:<id>, user:<id> rooms;\nDocumentRoomManager, Presence, Commit-Triggered Events)"]
+    PG[("PostgreSQL 16 (:5432)\n(Prisma 7 + Yjs logs + Kanban + Comments +\nNotifications + Activity + FTS/pg_trgm GIN indexes)")]
     Redis[("Redis 7 (:6380)\n(Health + Ephemeral Presence Hashes with 90s TTL)")]
 
     Client -->|"HTTP / REST + Bearer JWT + Cookie"| API
@@ -104,8 +104,27 @@ sequenceDiagram
 - `WorkspacesService` emits in-process lifecycle events via `CollaborationEventsService` on member role updates, removals, and document deletion; `CollaborationGateway` immediately notifies affected active sockets (`document:role-updated`, `document:access-revoked`, `document:deleted`) and tears down unauthorized room access/presence.
 - `PresenceService` stores JSON presence metadata in per-document Redis Hashes (`syncspace:presence:<documentId>`) with a `90 s` key TTL refreshed on activity and cleaned up on disconnect/removal. Yjs Awareness frames (`8 KB` max) carry live peer cursor positions and names in the Tiptap editor (`CollaborationCaret`).
 
-## 6. Known Architectural Limitations (Phase 2)
+## 6. Phase 3 — Productivity, Board Concurrency, Notifications & Search Architecture
 
-- Single-node NestJS process with in-memory `@nestjs/throttler` storage (`TD-004`) and local `DocumentRoomManager` / `CollaborationEventsService` (`TD-005` — horizontal multi-node WebSocket scaling in future phases would require Redis Streams/PubSub Socket.IO adapter + sticky sessions or room ownership).
-- Invitation delivery uses copyable share links (`TD` / Phase 3+ SMTP adapter optional).
-- Kanban boards, comments/`@mentions`, notifications, and global search UI are scoped for Phase 3.
+### 6.1 Kanban Boards, Ordering & Transactional Concurrency (`ADR-011`)
+
+- **`BoardsModule` (`BoardsService`):** Enforces workspace membership & permissions (`WORKSPACE_READ` / `CONTENT_WRITE` / `OWNER|ADMIN` board deletion). Creating a board atomically seeds 5 default columns spaced by `POSITION_STEP = 1024`.
+- **Deadlock-Free Move Locking & Optimistic Versioning:** `moveTask` runs inside `prisma.$transaction`, acquires deterministic row locks (`SELECT id FROM "board_columns" WHERE id IN (...) ORDER BY id ASC FOR UPDATE`) to eliminate AB/BA deadlocks under simultaneous opposite-direction moves, revalidates live `WorkspaceMember` `CONTENT_WRITE` permission inside the transaction, enforces optional `expectedVersion` (`409 Conflict` returning `latestTask` via `AllExceptionsFilter`), computes midpoint integer positions, and rebalances the target column deterministically whenever adjacent spacing shrinks to `<= 1`.
+- **Safe Column Deletion & Explicit Completion:** Deleting a non-empty column requires a same-board `moveToColumnId`; explicit `completedAt` timestamps track task completion accurately regardless of custom column titles.
+
+### 6.2 Real-Time Board Sync, Notifications & Comments/Mentions (`ADR-012`, `ADR-013`, `ADR-014`)
+
+- **Authenticated Multi-Room Socket.IO (`CollaborationGateway`):** On verified connection, each socket joins `user:<userId>`. Clients subscribe to boards via `board:join` (authorized live against `WorkspaceMember`). `BoardsModule`, `CommentsModule`, and `WorkspacesModule` emit post-commit events (`emitCommitted`) via `CollaborationEventsService`, broadcasting `board:event`, `notification:new/read/read-all`, `comment:event`, `board:role-updated`, and `board:access-revoked`.
+- **Durable Notifications (`NotificationsService`):** Written inside the triggering Prisma transaction using `createMany({ skipDuplicates: true })` + unique `dedupeKey` (`INSERT ... ON CONFLICT DO NOTHING`) so idempotent retries never abort SQL transactions. Read queries filter via `workspace.members.some({ userId })` so removed members immediately stop seeing restricted workspace alerts.
+- **Unified Comments & Mentions (`CommentsService`):** Handles polymorphic `documentId` and `taskId` threads, replies, resolve/reopen, and `@[Display Name](uuid)` mention extraction validated strictly against live `workspace_members` rows (filtering invalid/cross-workspace targets and self-mentions).
+
+### 6.3 PostgreSQL Full-Text & Trigram Search (`ADR-015`)
+
+- **`SearchModule` (`SearchService`):** Queries across active (non-archived) workspace documents, boards, and tasks using parameterized `$queryRaw` combining `to_tsvector('english', ...)` / `plainto_tsquery`, `ts_rank_cd` relevance ranking, `ts_headline(..., 'StartSel="", StopSel=""')` snippets, and `pg_trgm` `similarity()` / `ILIKE` matching backed by GIN indexes (`documents_fts_gin_idx`, `boards_fts_gin_idx`, `tasks_fts_gin_idx`, `documents_title_trgm_idx`, `boards_name_trgm_idx`, `tasks_title_trgm_idx`).
+- **Synchronous Freshness:** Yjs document persistence updates `documents.plainText` synchronously in the write transaction, making committed document edits immediately searchable.
+
+## 7. Known Architectural Limitations (Phase 3 Baseline)
+
+- Single-node NestJS process with in-memory `@nestjs/throttler` storage (`TD-004`) and local `DocumentRoomManager` / `CollaborationEventsService` / Socket.IO rooms (`TD-005` — horizontal multi-node WebSocket scaling requires a Redis Streams / `@socket.io/redis-adapter` layer in Phase 4).
+- Search `OR`-combined `plainto_tsquery` + `ILIKE` + `similarity()` queries scale to `142.06 ms` p50 at 1,500 items (`TD-008`), earmarked for Phase 4 generated `tsvector` + staged query-plan optimization alongside `DocumentRoomManager` micro-batching and frontend bundle splitting (`TD-007`).
+- Selection-anchored inline Tiptap/Yjs comments and file attachments (`F-16`) remain outside Phase 3 scope.

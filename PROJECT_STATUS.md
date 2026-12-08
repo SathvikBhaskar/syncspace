@@ -1,32 +1,33 @@
 # SyncSpace — Project Status (Handover)
 
 - **Last Updated:** 2026-12-08
-- **Current Development Phase:** Phase 2 — Complete (Awaiting authorization for Phase 3)
-- **Last Completed Task:** `P2-01` through `P2-13` + Phase 2 Acceptance Gate (`PHASE_2_ACCEPTANCE_REPORT.md`)
+- **Current Development Phase:** Phase 3 — Complete (Awaiting authorization for Phase 4)
+- **Last Completed Task:** `P3-01` through `P3-14` + Phase 3 Acceptance Gate (`PHASE_3_ACCEPTANCE_REPORT.md`)
 - **Last Verified Functionality:**
-  - Prisma migrations `20261208164018_init` and `20261208170449_add_document_generation_and_archived_at` applied to `syncspace_dev` & `syncspace_test`.
-  - Phase 1 Auth, Workspaces, Live RBAC (`transferOwnership` race fix `ISS-003`), Team Invitations, plus Phase 2 Hierarchical Documents, Tiptap v3 + Yjs CRDT collaborative editing over authenticated `/collaboration` Socket.IO rooms (`ISS-004`), Redis 90s TTL presence & Awareness cursors, PostgreSQL update durability + 50-row snapshot compaction, offline reconnect resync (`ISS-005`, `ISS-006`), live permission revocation, generation-isolated version history & restoration, and full-stack multi-user Playwright E2E workflows (`ISS-007`).
-- **Latest Relevant Commit:** Pending final Phase 2 docs & acceptance report commit (see `git log --oneline`).
+  - Prisma migrations `20261208164018_init`, `20261208170449_add_document_generation_and_archived_at`, and `20261208180000_add_phase3_productivity_features` applied cleanly to `syncspace_dev` & `syncspace_test`.
+  - Phase 1 Auth, Workspaces, Live RBAC, & Invitations; Phase 2 Hierarchical Documents, Tiptap v3 + Yjs CRDT collaborative editing over authenticated `/collaboration` Socket.IO rooms, Redis presence, update durability + 50-row compaction, offline reconnect resync, live permission revocation, and snapshot-queue-serialized version restoration (`205cd10`).
+  - Phase 3 Kanban Boards & Columns (`BoardsModule`), gapped `1024` task ordering + sorted `board_columns FOR UPDATE` deadlock-free moves + `expectedVersion` `409 Conflict`, `@dnd-kit` drag-and-drop & keyboard move UI (`BoardDetailPage`, `MyTasksPage`, `TaskDetailDrawer`), live Socket.IO `board:event` & `user:<id>` notification sync (`WorkspaceSocketClient`), unified document/task threaded comments with `@[Name](uuid)` validation (`CommentsModule`, `CommentThreadPanel`), durable transactional notifications with `dedupeKey` & workspace-isolation read filter (`NotificationsModule`, `NotificationBell`, `NotificationsPage`), workspace activity history (`ActivityModule`, `WorkspaceActivityPage`), genuine dashboard summary (`/dashboard`, `WorkspaceOverviewPage`), and PostgreSQL FTS + `pg_trgm` global workspace search (`SearchModule`, `CommandSearchModal`, `Ctrl/Cmd+K`).
+- **Latest Relevant Commit:** Pending final Phase 3 ADRs, docs sync, and acceptance report commit (head before docs commit: `137396d`).
 - **Current Blockers:** None.
 - **Known Issues:**
-  - `ISS-001` through `ISS-007` all `RESOLVED` and logged in `FAILURE_LOG.md`.
-  - Technical debt tracked in `TECHNICAL_DEBT.md` (`TD-001`–`TD-007`), including CLI-only `prisma -> effect` (`TD-002`) and Socket.IO `socket.io-client -> ws` client-side npm audit items (`TD-006`).
+  - `ISS-001` through `ISS-008` all `RESOLVED` and logged in `FAILURE_LOG.md`.
+  - Technical debt tracked in `TECHNICAL_DEBT.md` (`TD-001`, `TD-002`, `TD-004`–`TD-008`), including `TD-008` (Search `OR` + `similarity`/`ILIKE` query scaling past `1,000` items) and `TD-007` (frontend bundle split `1,084.84 kB`).
 - **Application Startup Commands:**
   - Infra: `docker compose up -d postgres redis`
   - Backend: `cd backend && npm run start:dev` (`http://localhost:3001/api/v1`, WebSocket `ws://localhost:3001/collaboration`, Swagger `http://localhost:3001/api/docs`)
   - Frontend: `cd frontend && npm run dev` (`http://localhost:5173`)
-- **Latest Test Results:**
-  - Backend lint & build: PASS (0 warnings, 0 errors across 75 files)
-  - Backend unit (`npm test`): 10 suites, 37/37 PASS (`4.405 s`)
-  - Backend live integration (`npm run test:integration`): 5 suites, 17/17 PASS (`14.663 s`)
-  - Backend e2e (`npm run test:e2e`): 1 suite, 1/1 PASS (`2.93 s`)
-  - Frontend lint & build: PASS (0 warnings, 0 errors across 40 files; `vite build` `1.00 s`)
-  - Full-stack Playwright E2E (`node scripts/run-e2e.mjs`): 5/5 PASS (`26.0 s`)
+- **Latest Test Results (Post-Doc-Edits Gate):**
+  - Backend lint & build: PASS (0 warnings, 0 errors across 101 files, `1.1 s`)
+  - Backend unit (`npm test`): **14 suites, 49/49 PASS** (`6.109 s`)
+  - Backend live integration (`npm run test:integration`): **6 suites, 21/21 PASS** (`25.175 s`)
+  - Backend e2e (`npm run test:e2e`): **1 suite, 1/1 PASS** (`5.984 s`)
+  - Frontend lint & build: PASS (0 warnings, 0 errors across 51 files, `162 ms`; `vite build` `1.22 s`)
+  - Full-stack Playwright E2E (`node scripts/run-e2e.mjs`): **9/9 PASS** (`51.7 s`)
 - **Important File Locations:**
-  - Phase 2 Acceptance Report: `PHASE_2_ACCEPTANCE_REPORT.md`
+  - Phase 3 Acceptance Report: `PHASE_3_ACCEPTANCE_REPORT.md`
   - Roadmap: `ROADMAP.md`
-  - Benchmarks: `BENCHMARKS.md`
+  - Benchmarks: `BENCHMARKS.md` (`scripts/benchmark-phase3.mjs`)
   - Security & Audit: `SECURITY.md`
   - Test Report: `TEST_REPORT.md`
-  - Architecture Decisions: `DECISIONS/ADR-001` through `ADR-010`
-- **Next Exact Task:** Await project owner authorization to begin **Phase 3 (`P3-01` — Kanban task boards, comments & `@mentions`, notifications, global workspace search)**.
+  - Architecture Decisions: `DECISIONS/ADR-001` through `ADR-015`
+- **Next Exact Task:** Await project owner authorization to begin **Phase 4 (`P4-01` — Collaboration persistence queue micro-batching, search query optimization `TD-008`, frontend code splitting `TD-007`, UI/accessibility polish, Docker Compose full verification, and `FINAL_REPORT.md`)**.

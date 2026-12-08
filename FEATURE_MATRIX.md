@@ -12,11 +12,11 @@ A feature is marked complete (`VERIFIED`) only when frontend, backend, database,
 | F-06 | Simultaneous document editing (Yjs CRDT + WS) | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-07 | Live user cursors (Awareness) | Essential | VERIFIED | VERIFIED | N/A | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-08 | Online user presence (Redis) | Essential | VERIFIED | VERIFIED | N/A | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
-| F-09 | Kanban task board (boards, columns, tasks) | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
+| F-09 | Kanban task board (boards, columns, tasks, drag/keyboard move, real-time sync) | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-10 | Document version history & restoration | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
-| F-11 | Document/task comments & `@mentions` | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
-| F-12 | Real-time & persisted notifications | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
-| F-13 | Global workspace search | Secondary | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED |
+| F-11 | Document/task comments & `@mentions` | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
+| F-12 | Real-time & persisted notifications | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
+| F-13 | Global workspace search (PG FTS + trigram + `Ctrl/Cmd+K`) | Secondary | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-14 | Dark & light themes | Secondary | VERIFIED | N/A | N/A | N/A | VERIFIED (build/UI) | VERIFIED | VERIFIED |
-| F-15 | Workspace activity logs / analytics | Secondary | PLANNED | IMPLEMENTED (audit writes) | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
-| F-16 | File attachments | Secondary | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED |
+| F-15 | Workspace activity logs / dashboard overview | Secondary | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
+| F-16 | File attachments | Secondary | DEFERRED | DEFERRED | DEFERRED | N/A | N/A | DEFERRED | DEFERRED (post-Phase 3) |

@@ -90,22 +90,23 @@ erDiagram
 - **Unique:** `(documentId, versionNumber)`
 
 ### `boards`, `board_columns`, `tasks`
-- `boards`: `id`, `workspaceId` (`CASCADE`), `name`, `description`, `createdAt`, `updatedAt`
-- `board_columns`: `id`, `boardId` (`CASCADE`), `name`, `position` (`Int`), `createdAt`, `updatedAt`; index `(boardId, position)`
-- `tasks`: `id`, `workspaceId` (`CASCADE`), `columnId` (`CASCADE`), `title`, `description`, `priority` (`LOW | MEDIUM | HIGH | URGENT`), `position` (`Int`), `dueDate`, `assigneeId` (`SET NULL`), `createdById` (`SET NULL`), `createdAt`, `updatedAt`
-- **Indexes on `tasks`:** `(columnId, position)`, `(workspaceId, assigneeId)`, `(workspaceId, priority)`
+- `boards`: `id`, `workspaceId` (`CASCADE`), `createdById` (`SET NULL`), `name`, `description`, `isArchived` (`Boolean`, default `false`), `archivedAt` (`DateTime?`), `createdAt`, `updatedAt`; index `(workspaceId, isArchived, updatedAt)` + GIN FTS (`boards_fts_gin_idx`) + GIN `gin_trgm_ops` (`boards_name_trgm_idx`).
+- `board_columns`: `id`, `boardId` (`CASCADE`), `name`, `position` (`Int`), `isArchived` (`Boolean`, default `false`), `archivedAt` (`DateTime?`), `createdAt`, `updatedAt`; index `(boardId, position)`.
+- `tasks`: `id`, `workspaceId` (`CASCADE`), `boardId` (`CASCADE`), `columnId` (`CASCADE`), `title`, `description`, `priority` (`NONE | LOW | MEDIUM | HIGH | URGENT`), `position` (`Int`), `version` (`Int`, default `1`, incremented for optimistic concurrency), `labels` (`String[]`), `dueDate`, `completedAt` (`DateTime?`), `assigneeId` (`SET NULL`), `createdById` (`SET NULL`), `isArchived` (`Boolean`, default `false`), `archivedAt` (`DateTime?`), `createdAt`, `updatedAt`.
+- **Indexes on `tasks`:** `(boardId, columnId, position)`, `(columnId, position)`, `(workspaceId, assigneeId)`, `(workspaceId, priority)`, `(workspaceId, isArchived, updatedAt)` + GIN FTS (`tasks_fts_gin_idx`) + GIN `gin_trgm_ops` (`tasks_title_trgm_idx`).
+- **Additional Search Indexes on `documents`:** `documents_fts_gin_idx` (`to_tsvector('english', coalesce("title", '') || ' ' || coalesce("plain_text", ''))`) and `documents_title_trgm_idx` (`gin_trgm_ops` via `pg_trgm` extension).
 
 ### `comments`
 - **PK:** `id` (`UUID`)
 - **FK:** `workspaceId -> workspaces.id` (`ON DELETE CASCADE`), `documentId -> documents.id` (`ON DELETE CASCADE`), `taskId -> tasks.id` (`ON DELETE CASCADE`), `authorId -> users.id` (`ON DELETE CASCADE`), `parentId -> comments.id` (`ON DELETE CASCADE`)
-- **Columns:** `body` (`TEXT`), `resolvedAt`, `createdAt`, `updatedAt`
+- **Columns:** `body` (`TEXT`), `mentionedUserIds` (`String[]`), `editedAt` (`DateTime?`), `resolvedAt`, `createdAt`, `updatedAt`
 - **Indexes:** `(documentId, createdAt)`, `(taskId, createdAt)`, `(workspaceId)`
 
 ### `notifications`
 - **PK:** `id` (`UUID`)
 - **FK:** `userId -> users.id` (`ON DELETE CASCADE`), `workspaceId -> workspaces.id` (`ON DELETE CASCADE`), `actorId -> users.id` (`ON DELETE SET NULL`)
-- **Columns:** `type` (`MENTION | INVITATION | TASK_ASSIGNED | COMMENT_REPLY`), `title`, `message`, `entityType`, `entityId`, `readAt`, `createdAt`
-- **Indexes:** `(userId, readAt, createdAt)`
+- **Columns:** `type` (`MENTION | INVITATION | TASK_ASSIGNED | TASK_UPDATED | COMMENT_REPLY | ROLE_CHANGED`), `title`, `message`, `entityType`, `entityId`, `metadata` (`JSONB`), `dedupeKey` (`TEXT`), `readAt`, `createdAt`
+- **Unique & Indexes:** unique `dedupeKey` (`notifications_dedupe_key_key`), index `(userId, readAt, createdAt)`
 
 ### `activity_logs`
 - **PK:** `id` (`UUID`)
@@ -119,18 +120,20 @@ erDiagram
 
 - Every tenant-owned entity (`Document`, `Board`, `Task`, `Comment`, `ActivityLog`, `Notification`) carries or resolves cleanly to `workspaceId`.
 - `WorkspaceMember` enforces `(workspaceId, userId)` uniqueness so a user holds exactly one role per workspace.
-- `plainText` on `documents` is a deliberate denormalization updated alongside Yjs compaction to enable indexed PostgreSQL search without decoding `BYTEA` CRDT blobs on every search query.
+- `plainText` on `documents` is maintained synchronously alongside Yjs persistence/compaction to enable indexed PostgreSQL search (`documents_fts_gin_idx`) without decoding `BYTEA` CRDT blobs on query.
+- `Task.boardId` is persisted directly alongside `columnId` to support indexed `(boardId, columnId, position)` board reads, cascade deletion, and board-level filtering without repeated extra joins.
 
 ## 4. Transaction Boundaries
 
 - **Register / Refresh Token Rotation:** Atomic update of revoked token + creation of replacement token inside `prisma.$transaction`; reuse of an already-revoked token revokes the entire `familyId`.
-- **Workspace Creation:** Creates `Workspace`, `WorkspaceMember (OWNER)`, and starter `Board` + default columns atomically.
+- **Workspace Creation:** Creates `Workspace` and `WorkspaceMember (OWNER)` (plus starter board creation on board provisioning) atomically.
 - **Invitation Acceptance:** Verifies token/expiry/email match, sets invitation `ACCEPTED`, and creates `WorkspaceMember` atomically.
-- **Kanban Card Reorder:** Shifts sibling task `position` values and updates moved task `columnId` + `position` inside a transaction.
+- **Kanban Task Move (`BoardsService.moveTask`):** Acquires sorted `board_columns` `FOR UPDATE` row locks inside `prisma.$transaction`, verifies live `WorkspaceMember` `CONTENT_WRITE` permission, checks optional `expectedVersion`, inserts with midpoint positioning (`POSITION_STEP = 1024`), compacts/rebalances adjacent gaps `<= 1`, records `activity_logs`, and commits notification rows atomically.
+- **Notifications & Mentions (`NotificationsService.createInTransaction`):** Inserts inside the outer mutation transaction via `createMany({ skipDuplicates: true })` (`ON CONFLICT DO NOTHING` on `dedupeKey`) so duplicate dedupe hits never abort the parent transaction.
 - **Yjs Update Compaction:** Triggered at `50` uncompacted rows (`COMPACTION_UPDATE_THRESHOLD`); reads pending `document_updates` up to `maxId`, merges into `documents.yjsState` + `plainText`, and deletes only `id <= maxId` inside `prisma.$transaction`.
 - **Document Version Snapshot & Restoration:** Restoring a version creates an automatic pre-restore backup snapshot in `document_versions`, replaces `documents.yjsState` + `plainText`, clears stale `document_updates`, and atomically increments `documents.generation` inside `prisma.$transaction`.
 
 ## 5. Migration & Backup Strategy
 
-- All schema evolution uses versioned Prisma SQL migrations (`20261208164018_init`, `20261208170449_add_document_generation_and_archived_at`) via `npx prisma migrate dev` in dev and `npx prisma migrate deploy` in test/CI/Docker.
+- All schema evolution uses versioned Prisma SQL migrations (`20261208164018_init`, `20261208170449_add_document_generation_and_archived_at`, `20261208180000_add_phase3_productivity_features`) via `npx prisma migrate dev` in dev and `npx prisma migrate deploy` in test/CI/Docker.
 - Local backups can be taken via `pg_dump` inside the PostgreSQL Docker container (`pg_dump -U syncspace syncspace_dev > backup.sql`, never committed to Git).

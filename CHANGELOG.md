@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file using [Semantic Versioning](https://semver.org/).
 
+## [0.3.0-phase3] — 2026-12-08
+
+### Added
+- Prisma migration `20261208180000_add_phase3_productivity_features` adding `TaskPriority.NONE`, `NotificationType.TASK_UPDATED/ROLE_CHANGED`, board/column/task archive & completion/version/labels/boardId columns, `Comment.mentionedUserIds/editedAt`, `Notification.dedupeKey/metadata`, `pg_trgm` extension, GIN `to_tsvector('english', ...)` indexes, and `gin_trgm_ops` indexes.
+- Backend `ActivityModule` (`GET /api/v1/workspaces/:workspaceId/activity`), `NotificationsModule` (`/api/v1/notifications*` with transactional `createMany({ skipDuplicates: true })` deduplication and live workspace isolation), `CommentsModule` (`/documents/:id/comments`, `/tasks/:id/comments`, `/comments/:id*` with `@[Name](uuid)` validation), `BoardsModule` (`/boards*`, `/tasks*`, `/workspaces/:id/tasks/mine`, `/workspaces/:id/dashboard` with row-locked moves, gapped `1024` rebalancing, and `expectedVersion` `409 Conflict` checks), and `SearchModule` (`GET /api/v1/workspaces/:workspaceId/search`).
+- Socket.IO real-time extensions in `CollaborationGateway`: automatic `user:<userId>` room join, authorized `board:join`/`board:leave`, post-commit `board:event`, `notification:new/read/read-all`, `comment:event`, and live `board:role-updated` / `board:access-revoked`.
+- Frontend Productivity UI: `@dnd-kit` Kanban boards (`BoardsListPage`, `BoardDetailPage` with keyboard move + safe column deletion + optimistic conflict rollback + live Socket.IO sync), `TaskDetailDrawer`, `MyTasksPage`, `CommentThreadPanel` (in task drawer and `DocumentEditorPage`), `NotificationBell` + `NotificationsPage`, `CommandSearchModal` (`Ctrl/Cmd+K`), `WorkspaceActivityPage`, live `WorkspaceOverviewPage` dashboard, and `WorkspaceSocketClient`.
+- Phase 3 unit tests (`notifications`, `comments`, `boards`, `search`), live concurrency & Socket.IO integration tests (`backend/test/phase3-productivity.integration.spec.ts`), multi-browser Playwright E2E suite (`frontend/e2e/phase3-productivity.spec.ts`), ADRs (`ADR-011`–`ADR-015`), and Phase 3 benchmarks (`scripts/benchmark-phase3.mjs`).
+
+### Fixed
+- Serialized `DocumentRoomManager.restoreVersion` inside `activeRoom.persistQueue` (`205cd10`) so concurrent edits cannot race a snapshot restore.
+- Replaced `oxlint` `no-control-regex` pattern in comment parsing with an explicit character-code filter (`5e87d76`).
+- `ISS-008`: Quoted empty `StartSel="", StopSel=""` options inside `SearchService` `ts_headline` SQL calls to eliminate PostgreSQL `SQLSTATE 42601` syntax errors (`56b58a0`).
+
 ## [0.2.0-phase2] — 2026-12-08
 
 ### Added

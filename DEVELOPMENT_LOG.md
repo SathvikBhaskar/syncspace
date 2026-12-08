@@ -109,3 +109,25 @@ Chronological engineering log recording implementation activities, decisions, co
   - `node scripts/benchmark-phase2.mjs` -> 2–50 concurrent editors achieved 0 errors, 0 unacked updates, and 100% CRDT convergence + reload convergence (`219.9 MB` RSS).
   - Full final verification executed against PostgreSQL 16 + Redis 7 (`TEST_REPORT.md` & `PHASE_2_ACCEPTANCE_REPORT.md`).
 - **Next Action:** Present `PHASE_2_ACCEPTANCE_REPORT.md` and await explicit project owner authorization before beginning Phase 3.
+
+---
+
+## 2026-12-08 — Session 4: Phase 3 Productivity Features, Benchmarks & Verification Gate
+
+- **Date and Time:** 2026-12-08 23:45 IST
+- **Task ID:** `P3-01` through `P3-14` (plus snapshot-restore queue serialization hardening)
+- **Objective:** Implement complete workspace Kanban boards & concurrency-safe task reordering, real-time board/notification Socket.IO synchronization, unified comments & `@mentions`, durable notifications, activity history, PostgreSQL FTS + `pg_trgm` global search, and a genuine workspace dashboard UI, then run Phase 3 verification & benchmarks.
+- **Files Created or Modified:**
+  - Concurrency Hardening & Schema: `backend/src/collaboration/document-room.manager.ts` (`restoreVersion` serialized in `persistQueue`), `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261208180000_add_phase3_productivity_features/migration.sql`
+  - Backend Phase 3 Modules: `backend/src/activity/*`, `backend/src/notifications/*`, `backend/src/comments/*`, `backend/src/boards/*`, `backend/src/search/*`, `backend/src/collaboration/{collaboration.gateway.ts,collaboration-auth.service.ts,collaboration-events.service.ts}`, `backend/src/workspaces/workspaces.service.ts`, `backend/src/common/filters/all-exceptions.filter.ts`, `backend/src/app.module.ts`
+  - Frontend Productivity UI: `frontend/src/lib/workspace-socket.ts`, `frontend/src/types/api.ts`, `frontend/src/components/comments/CommentThreadPanel.tsx`, `frontend/src/components/notifications/NotificationBell.tsx`, `frontend/src/components/search/CommandSearchModal.tsx`, `frontend/src/components/kanban/TaskDetailDrawer.tsx`, `frontend/src/components/AppShell.tsx`, `frontend/src/pages/{BoardsListPage,BoardDetailPage,MyTasksPage,NotificationsPage,WorkspaceActivityPage,DocumentEditorPage,WorkspaceOverviewPage}.tsx`, `frontend/src/App.tsx`, `frontend/package.json` (`@dnd-kit/*`)
+  - Tests, Benchmarks & Docs: `backend/src/{notifications,comments,boards,search}/*.spec.ts`, `backend/test/phase3-productivity.integration.spec.ts`, `frontend/e2e/phase3-productivity.spec.ts`, `scripts/benchmark-phase3.mjs`, `DECISIONS/ADR-011`..`ADR-015`, `FAILURE_LOG.md` (`ISS-008`), `BENCHMARKS.md`, `PHASE_3_ACCEPTANCE_REPORT.md`
+- **Implementation Details & Bugs Fixed:**
+  - Built gapped `1024` Kanban positioning with deterministic ascending `board_columns FOR UPDATE` locking, live `CONTENT_WRITE` transaction checks, `expectedVersion` `409 Conflict` + `latestTask`, and safe column migration on delete (`BoardsService`).
+  - Added post-commit Socket.IO `board:<id>` and `user:<id>` synchronization (`CollaborationGateway` + `WorkspaceSocketClient`), transactional notification persistence using `createMany({ skipDuplicates: true })` + `dedupeKey`, and workspace-validated `@[Name](uuid)` comments & mentions.
+  - Built parameterized PostgreSQL FTS + `pg_trgm` search backed by synchronous `documents.plainText` freshness (`SearchService`), resolving `ISS-008` (`SQLSTATE 42601` unquoted `ts_headline` empty delimiter parameters).
+- **Commands Executed & Actual Results:**
+  - `node scripts/benchmark-phase3.mjs` -> recorded Kanban (`35.89 ms` p50 move, `0` position collisions under concurrency, `10/10` exact `409 Conflict` rejections), comment/notification (`30.07 ms` p50), search scaling (`26.47 ms` -> `56.21 ms` -> `142.06 ms` p50 across 200 / 1,000 / 1,500 items), and `10/10` immediate post-Yjs-edit search hits (`51.30 ms` p50).
+  - Final full post-edit verification gate (`lint`, `build`, Jest unit, live integration, backend E2E, Playwright multi-browser E2E) recorded in `TEST_REPORT.md` and `PHASE_3_ACCEPTANCE_REPORT.md`.
+- **Remaining Concerns:** Search `OR` query plan scaling >1,000 items (`TD-008`), frontend bundle code-splitting (`TD-007`), and Phase 4 collaboration queue micro-batching remain open Phase 4 targets.
+- **Next Action:** Present `PHASE_3_ACCEPTANCE_REPORT.md` and await explicit project owner authorization before beginning Phase 4.
