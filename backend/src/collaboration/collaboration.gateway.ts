@@ -4,15 +4,19 @@ import {
   MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import type { Server, Socket } from 'socket.io';
+import type { Namespace, Socket } from 'socket.io';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import type { WorkspaceRole } from '../generated/prisma/client';
 import { hasPermissions, WorkspacePermission } from '../workspaces/permissions';
-import { CollaborationAuthService } from './collaboration-auth.service';
+import {
+  CollaborationAuthService,
+  type SocketUserContext,
+} from './collaboration-auth.service';
 import { CollaborationEventsService } from './collaboration-events.service';
 import {
   DocumentRoomManager,
@@ -31,6 +35,10 @@ interface SocketSessionState {
   presenceTimestamps: number[];
 }
 
+interface AuthenticatedSocketData {
+  authSession?: SocketUserContext;
+}
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UPDATE_RATE_LIMIT_PER_SEC = 60;
 const PRESENCE_RATE_LIMIT_PER_SEC = 30;
@@ -45,10 +53,15 @@ const MAX_PRESENCE_PAYLOAD_BYTES = 8 * 1024;
   },
 })
 export class CollaborationGateway
-  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy
+  implements
+    OnGatewayInit,
+    OnGatewayConnection,
+    OnGatewayDisconnect,
+    OnModuleInit,
+    OnModuleDestroy
 {
   @WebSocketServer()
-  server: Server;
+  server: Namespace;
 
   private readonly logger = new Logger(CollaborationGateway.name);
   private readonly socketSessions = new Map<string, SocketSessionState>();
@@ -60,6 +73,31 @@ export class CollaborationGateway
     private readonly presenceService: PresenceService,
     private readonly collabEvents: CollaborationEventsService,
   ) {}
+
+  afterInit(server: Namespace): void {
+    // Authenticate at namespace middleware stage so `connect` only fires
+    // after the socket session is verified and ready to accept `document:join`.
+    server.use((client, next) => {
+      if (!this.authService.isOriginAllowed(client.handshake.headers?.origin)) {
+        next(new Error('ORIGIN_FORBIDDEN'));
+        return;
+      }
+
+      void this.authService
+        .authenticateSocket(client)
+        .then((auth) => {
+          if (!auth) {
+            next(new Error('AUTH_REQUIRED'));
+            return;
+          }
+          (client.data as AuthenticatedSocketData).authSession = auth;
+          next();
+        })
+        .catch(() => {
+          next(new Error('AUTH_REQUIRED'));
+        });
+    });
+  }
 
   onModuleInit(): void {
     this.unsubscribers.push(
@@ -82,14 +120,8 @@ export class CollaborationGateway
     this.unsubscribers.length = 0;
   }
 
-  async handleConnection(client: Socket): Promise<void> {
-    if (!this.authService.isOriginAllowed(client.handshake.headers?.origin)) {
-      this.emitError(client, 'ORIGIN_FORBIDDEN', 'Origin not allowed');
-      client.disconnect(true);
-      return;
-    }
-
-    const auth = await this.authService.authenticateSocket(client);
+  handleConnection(client: Socket): void {
+    const auth = (client.data as AuthenticatedSocketData | undefined)?.authSession;
     if (!auth) {
       this.emitError(client, 'AUTH_REQUIRED', 'Authentication required');
       client.disconnect(true);
