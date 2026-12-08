@@ -1,0 +1,66 @@
+import { plainToInstance } from 'class-transformer';
+import { IsInt, IsOptional, IsString, MinLength, validateSync, Max, Min } from 'class-validator';
+
+export class EnvironmentVariables {
+  @IsString()
+  @MinLength(1)
+  DATABASE_URL: string;
+
+  @IsString()
+  @MinLength(1)
+  REDIS_HOST: string = 'localhost';
+
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  REDIS_PORT: number = 6379;
+
+  @IsOptional()
+  @IsString()
+  REDIS_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  NODE_ENV: string = 'development';
+
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT: number = 3000;
+
+  @IsString()
+  @MinLength(1)
+  CORS_ORIGIN: string = 'http://localhost:5173';
+
+  @IsString()
+  @MinLength(32)
+  JWT_ACCESS_SECRET: string;
+
+  @IsString()
+  @MinLength(1)
+  JWT_ACCESS_EXPIRES_IN: string = '15m';
+
+  @IsString()
+  @MinLength(32)
+  JWT_REFRESH_SECRET: string;
+
+  @IsString()
+  @MinLength(1)
+  JWT_REFRESH_EXPIRES_IN: string = '7d';
+}
+
+export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
+  const validatedConfig = plainToInstance(EnvironmentVariables, config, {
+    enableImplicitConversion: true,
+  });
+
+  const errors = validateSync(validatedConfig, {
+    skipMissingProperties: false,
+  });
+
+  if (errors.length > 0) {
+    throw new Error(`Environment validation failed:\n${errors.toString()}`);
+  }
+
+  return validatedConfig;
+}
