@@ -2,11 +2,19 @@
 
 All notable changes to this project will be documented in this file using [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0-phase1] — 2026-12-08
 
 ### Added
-- Initialized dedicated `syncspace` repository with `.gitignore`, `.env.example`, and engineering documentation framework.
-- Added Architecture Decision Records (`DECISIONS/ADR-001` through `ADR-005`) and `DATABASE_DESIGN.md`.
-- Created `docker-compose.yml` for PostgreSQL 16 and Redis 7 with healthchecks.
-- Scaffolded NestJS 11 backend (`backend/`) with Prisma 7 schema, Redis module, Swagger (`/api/docs`), Helmet, CORS, rate limiting, environment validation, `/api/v1/health` endpoint, and Jest unit/e2e test configs.
-- Scaffolded React 19 + TypeScript + Vite 8 + Tailwind CSS v4 frontend (`frontend/`) with dark/light theme toggle and backend health status view.
+- Dedicated `syncspace` Git repository, engineering documentation suite, ADRs (`ADR-001`–`ADR-005`), and `DATABASE_DESIGN.md`.
+- Docker Compose infrastructure for PostgreSQL 16 and Redis 7 (`5432` and `6380`) plus initial Prisma migration (`20261208164018_init`) across 14 relational tables.
+- NestJS 11 backend (`backend/`) with strict TypeScript, Swagger (`/api/docs`), `RequestIdMiddleware`, `AllExceptionsFilter`, `Helmet`, rate limiting, and live `/api/v1/health` probe.
+- Authentication module (`/api/v1/auth/*`): Argon2id hashing, in-memory short-lived access JWT, atomic SHA-256 rotating refresh cookies (`HttpOnly`, `SameSite=Lax`) with family reuse revocation, `CsrfOriginGuard`, `logout`, and `logout-all`.
+- User profile management (`/api/v1/users/me`, `/users/me/password`) with atomic active-session revocation on password change.
+- Multi-tenant Workspaces & RBAC (`/api/v1/workspaces/*`): centralized `OWNER`/`ADMIN`/`EDITOR`/`VIEWER` permission matrix, live PostgreSQL membership guard, ownership transfer, and last-owner protection.
+- Team invitation system (`/api/v1/workspaces/:id/invitations`, `/invitations/accept`): 32-byte CSPRNG tokens stored as SHA-256 hashes, 7-day expiration, recipient email verification, anti-replay, and copyable invite links.
+- React 19 + TypeScript + Vite 8 + Tailwind CSS v4 frontend (`frontend/`) with single-flight + Web Locks/BroadcastChannel refresh coordination, Login, Register, Invitation Acceptance, Profile Settings, collapsible AppShell, workspace switcher, Members/Invites management, Workspace Settings, and dark/light themes.
+- Jest unit tests (24 specs), live PostgreSQL+Redis integration & security regression tests (10 specs), Playwright E2E suite (`frontend/e2e/phase1.spec.ts`), Phase 1 benchmark script (`scripts/benchmark-phase1.mjs`), and GitHub Actions CI workflow (`.github/workflows/ci.yml`).
+
+### Fixed
+- `ISS-001`: Standardized backend on NestJS 11 CommonJS + Prisma `moduleFormat = "cjs"` for Jest compatibility on Node `v24.8.0`.
+- `ISS-002`: Committed `EXPIRED` invitation status outside the aborted acceptance transaction so expired attempts persist cleanly while returning `400 Bad Request`.

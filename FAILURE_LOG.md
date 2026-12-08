@@ -36,3 +36,29 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Regression Tests Added:** `src/health/health.controller.spec.ts` and `test/app.e2e-spec.ts` executed via Jest.
 - **Current Resolution Status:** RESOLVED
 - **Lessons Learned:** Always verify ecosystem module format alignment (`@nestjs/*` + ORM client + test runner) before locking major framework versions; NestJS 12's ESM shift breaks CJS plugins under Jest on Node `<24.9`.
+
+---
+
+## ISS-002 — Expired Invitation Status Rolled Back Inside Acceptance Transaction
+
+- **Issue ID:** ISS-002
+- **Related Task ID:** P1-06 / Step 6
+- **Date Identified:** 2026-12-08
+- **Expected Behavior:** Attempting to accept an expired `PENDING` invitation rejects with `400 Bad Request` and persists `status = EXPIRED` in PostgreSQL.
+- **Actual Behavior:** Live integration test `workspaces-rbac-invitations.integration.spec.ts` caught that `status` remained `PENDING` in PostgreSQL after `400 Bad Request`.
+- **Error Messages / Sanitized Logs:**
+  ```
+  expect(received).toBe(expected)
+  Expected: "EXPIRED"
+  Received: "PENDING"
+  ```
+- **Steps to Reproduce:** Create invitation, backdate `expires_at`, call `POST /api/v1/invitations/accept`, inspect `workspace_invitations.status`.
+- **Initial Hypotheses:** Updating `status = EXPIRED` inside `prisma.$transaction(...)` and then throwing `BadRequestException` caused Prisma to roll back the status update along with the transaction.
+- **Investigation Performed:** Reviewed `InvitationsService.acceptInvitation` transaction control flow; confirmed throwing an exception inside `prisma.$transaction` issues `ROLLBACK`.
+- **Root Cause:** Side-effect persistence (`EXPIRED` status update) was executed inside the same `$transaction` that intentionally threw `BadRequestException` to abort acceptance.
+- **Alternative Solutions Considered:** Returning an outcome discriminator from `$transaction`, persisting `EXPIRED` outside `$transaction`, then throwing `BadRequestException`.
+- **Fix Implemented:** Returned `{ outcome: 'expired', invitationId, wasPending }` from `$transaction`, updated status to `EXPIRED` outside `$transaction`, and threw `BadRequestException`.
+- **Verification Results:** Re-ran `npm run lint`, `npm run build`, `npm test` (6 suites, 24/24 passed), and `npm run test:integration` (3 suites, 10/10 passed against live PostgreSQL + Redis).
+- **Regression Tests Added:** `test/workspaces-rbac-invitations.integration.spec.ts` asserts `expiredRecord.status === 'EXPIRED'` against live PostgreSQL.
+- **Current Resolution Status:** RESOLVED
+- **Lessons Learned:** Never perform persistent audit/state-transition writes inside a Prisma transaction that intentionally throws to reject a request; return a result object and commit the rejection state cleanly outside the aborted transaction.

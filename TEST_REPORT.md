@@ -2,30 +2,20 @@
 
 > **Rule:** Never record a test as passed unless it was actually executed after the latest relevant change and observed passing.
 
-## Test Strategy Categories
+## Executed Test Runs (Phase 1)
 
-1. Unit Testing (`Jest` — backend services, guards, Yjs helpers)
-2. Integration Testing (`Jest` + `Supertest` against real PostgreSQL & Redis)
-3. End-to-End Testing (`Playwright` — multi-browser concurrent editing, Kanban, auth flows)
-4. Authentication & Token Rotation Testing
-5. Authorization & Workspace Isolation Testing
-6. Concurrent Document Editing & CRDT Convergence Testing
-7. WebSocket Reconnection & Duplicate Event Testing
-8. Database Consistency & Transaction Testing
-9. Input Validation Testing
-
----
-
-## Executed Test Runs
-
-| Test ID | Feature | Type | Expected Behavior | Actual Behavior | Status | Environment | Command |
+| Test ID | Scope / Suite | Type | Expected Behavior | Actual Behavior | Status | Environment | Command |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| TR-001 | HealthController (`health.controller.spec.ts`) | Unit | Returns `ok` when DB & Redis healthy; throws `503` when either is down | 3/3 specs passed | PASS | Windows / Node v24.8.0 / Jest 30.5.2 (mocked Prisma & Redis) | `npm test` (in `backend/`) |
-| TR-002 | `/api/v1/health` (`test/app.e2e-spec.ts`) | Integration (Mocked Deps) | Returns `200` JSON `{ status: 'ok', services: { database: 'up', redis: 'up' } }` | 1/1 spec passed (198 ms) | PASS | Windows / Node v24.8.0 / Supertest + Jest (mocked Prisma & Redis) | `npm run test:e2e` (in `backend/`) |
-| TR-003 | Backend lint & TypeScript build | Static Check | Zero oxlint errors and zero `tsc` errors | `oxlint --type-aware` 0 errors/0 warnings; `nest build` exited 0 | PASS | Windows / Node v24.8.0 | `npm run lint && npm run build` (in `backend/`) |
-| TR-004 | Frontend lint & TypeScript/Vite build | Static Check | Zero oxlint errors and clean Vite bundle | `oxlint` 0 errors/0 warnings; `tsc -b && vite build` exited 0 | PASS | Windows / Node v24.8.0 | `npm run lint && npm run build` (in `frontend/`) |
+| TR-001 | Backend Unit Suites (`health`, `auth`, `users`, `workspaces/permissions`, `workspaces`, `invitations`) | Unit | All 6 suites pass (Argon2id, SHA-256 tokens, reuse detection, RBAC matrix, invitation rules) | 6/6 suites, 24/24 tests passed (5.023 s) | PASS | Windows / Node v24.8.0 / Jest 30.5.2 | `cd backend && npm test` |
+| TR-002 | `test/infra.integration.spec.ts` | Live Integration | Real PostgreSQL (`syncspace_test`) & Redis (`6380` DB 1) health, 14 tables present, `503` on degraded dep | 4/4 tests passed | PASS | Docker Postgres 16 + Redis 7 | `cd backend && npm run test:integration` |
+| TR-003 | `test/auth-users.integration.spec.ts` | Live Integration + Security | Register, duplicate `409`, anti-enum `401`, invalid/expired JWT `401`, CSRF `403`, refresh rotation & reuse family revocation, profile/mass-assignment `400`, password change revokes tokens, logout | 5/5 tests passed | PASS | Docker Postgres 16 + Redis 7 | `cd backend && npm run test:integration` |
+| TR-004 | `test/workspaces-rbac-invitations.integration.spec.ts` | Live Integration + Security | Atomic workspace creation, isolation, invalid UUID `400`, full `OWNER/ADMIN/EDITOR/VIEWER` RBAC matrix, privilege escalation blocked, last-owner protection, immediate role-downgrade enforcement, ownership transfer, invitation create/list/revoke/accept/replay/expired/wrong-email | 1/1 comprehensive multi-step test passed | PASS | Docker Postgres 16 + Redis 7 | `cd backend && npm run test:integration` |
+| TR-005 | `test/app.e2e-spec.ts` | Backend E2E (Mocked Deps) | `/api/v1/health` returns `200` | 1/1 test passed (263 ms) | PASS | Jest + Supertest | `cd backend && npm run test:e2e` |
+| TR-006 | `frontend/e2e/phase1.spec.ts` | Full-Stack Playwright E2E | Register Owner -> create Alpha & Beta -> switch -> rename Alpha -> invite Viewer -> logout -> register Viewer -> accept invite -> verify VIEWER settings disabled -> reload session persistence -> logout | 1/1 test passed (3.7 s, total run 4.7 s) | PASS | Chromium 159 / Live Vite `:5173` / Live NestJS `:3001` / Postgres 16 + Redis 7 | `node scripts/run-e2e.mjs` |
+| TR-007 | Backend Lint & Build | Static Check | 0 errors/warnings in `oxlint --type-aware`, clean `nest build` | 0 warnings, 0 errors (54 files); `nest build` exited 0 | PASS | Windows / Node v24.8.0 | `cd backend && npm run lint && npm run build` |
+| TR-008 | Frontend Lint & Build | Static Check | Clean `oxlint`, `tsc -b`, and `vite build` | 0 errors (7 minor style warnings); `tsc -b && vite build` exited 0 (1.02 s) | PASS | Windows / Node v24.8.0 | `cd frontend && npm run lint && npm run build` |
 
 ## Known Coverage Gaps
 
-- Real PostgreSQL & Redis integration for `GET /api/v1/health` is not yet tested against live containers because Docker Desktop (`com.docker.service`) is currently stopped on the host machine.
-- Auth, RBAC, WebSocket, and Playwright E2E suites are pending implementation of their respective phases.
+- Phase 2–3 features (Yjs CRDT collaborative editing, WebSocket presence, Kanban board, comments, version restoration) are not yet implemented or tested.
+- GitHub Actions workflow `.github/workflows/ci.yml` is configured and its local command equivalents passed, but it has not been executed remotely on GitHub because the repository has not been published.

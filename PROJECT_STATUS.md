@@ -1,25 +1,31 @@
 # SyncSpace — Project Status (Handover)
 
 - **Last Updated:** 2026-12-08
-- **Current Development Phase:** Phase 1 — Foundation
-- **Last Completed Task:** `P1-03` (Backend & Frontend scaffolding, Prisma schema, Swagger, Health endpoint, Jest & Vite build verification)
+- **Current Development Phase:** Phase 1 — Complete (Awaiting authorization for Phase 2)
+- **Last Completed Task:** `P1-06` + Phase 1 Acceptance Gate (`PHASE_1_ACCEPTANCE_REPORT.md`)
 - **Last Verified Functionality:**
-  - Backend `oxlint --type-aware`, `nest build`, Jest unit (`3/3`), and Jest e2e (`1/1` with mocked Prisma/Redis) pass.
-  - Frontend `oxlint` and `tsc -b && vite build` pass with Tailwind CSS v4 dark/light theme shell.
-  - Prisma 7 schema validates and generates CJS client cleanly (`npx prisma validate`, `npx prisma generate`).
-- **Latest Relevant Commit:** Pending commit of `backend/`, `frontend/`, `docker-compose.yml`, and updated docs.
-- **Current Blockers:** Docker Desktop daemon (`com.docker.service`) is currently stopped on host; needed to start PostgreSQL 16 and Redis 7 containers for `P1-04` (`prisma migrate dev`).
-- **Known Issues:** `ISS-001` resolved (standardized on NestJS 11 CommonJS for Jest compatibility on Node 24.8.0).
+  - Docker PostgreSQL 16 (`5432`) & Redis 7 (`6380`) healthy with restart persistence and Prisma migration `20261208164018_init` applied to `syncspace_dev` & `syncspace_test`.
+  - Complete Auth (Argon2id, rotating `HttpOnly` refresh cookies, reuse family revocation, CSRF guard), User Profile & Password Change, Workspaces CRUD, Live PostgreSQL RBAC (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`), Ownership Transfer, Team Invitations, and React Workspace Dashboard verified end to end.
+- **Latest Relevant Commit:** Pending final Phase 1 docs & acceptance report commit (see `git log --oneline`).
+- **Current Blockers:** None.
+- **Known Issues:**
+  - `ISS-001` and `ISS-002` both resolved and covered by regression tests (`FAILURE_LOG.md`).
+  - Minor technical debt logged in `TECHNICAL_DEBT.md` (`TD-001`–`TD-004`), including upstream `prisma` CLI `effect` advisory (`TD-002`).
 - **Application Startup Commands:**
   - Infra: `docker compose up -d postgres redis`
-  - Backend: `cd backend && npx prisma migrate dev --name init && npm run start:dev`
-  - Frontend: `cd frontend && npm run dev`
-- **Latest Test Results:** Backend unit `3/3` PASS, Backend e2e (mocked DB/Redis) `1/1` PASS, Backend & Frontend lint/build PASS.
+  - Backend: `cd backend && npm run start:dev` (`http://localhost:3001/api/v1`, Swagger `http://localhost:3001/api/docs`)
+  - Frontend: `cd frontend && npm run dev` (`http://localhost:5173`)
+- **Latest Test Results:**
+  - Backend lint & build: PASS (0 warnings, 0 errors)
+  - Backend unit (`npm test`): 6 suites, 24/24 PASS
+  - Backend live integration (`npm run test:integration`): 3 suites, 10/10 PASS
+  - Backend e2e (`npm run test:e2e`): 1 suite, 1/1 PASS
+  - Frontend lint & build: PASS (0 errors, 7 minor style warnings)
+  - Full-stack Playwright E2E (`node scripts/run-e2e.mjs`): 1/1 PASS (4.3 s)
 - **Important File Locations:**
-  - Workspace Rules: `../AGENTS.md`
-  - Master Plan: `MASTER_INSTRUCTIONS.md`
+  - Acceptance Report: `PHASE_1_ACCEPTANCE_REPORT.md`
   - Roadmap: `ROADMAP.md`
-  - Failure Log: `FAILURE_LOG.md`
-  - Database Schema: `backend/prisma/schema.prisma`
-  - Docker Compose: `docker-compose.yml`
-- **Next Exact Task:** Start Docker Desktop, run `docker compose up -d postgres redis`, execute `cd backend && npx prisma migrate dev --name init` (`P1-04`), verify live `GET /api/v1/health`, and start `P1-05` (Auth registration, login, JWT + refresh token rotation).
+  - Benchmarks: `BENCHMARKS.md`
+  - Security & Audit: `SECURITY.md`
+  - CI Workflow: `.github/workflows/ci.yml`
+- **Next Exact Task:** Await project owner authorization to begin **Phase 2 (`P2-01`: Document CRUD & workspace document tree API + UI)**.
