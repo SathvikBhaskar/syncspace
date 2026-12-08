@@ -7,8 +7,8 @@ import { RoleBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Input';
-import { useAuth } from '@/context/AuthContext';
-import { useToast } from '@/context/ToastContext';
+import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/hooks/useToast';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { WorkspaceInvitation, WorkspaceMember, WorkspaceRole } from '@/types/api';
 
@@ -21,8 +21,9 @@ export function WorkspaceMembersPage() {
 
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [invitations, setInvitations] = useState<WorkspaceInvitation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loading = Boolean(workspaceId) && loadedId !== workspaceId;
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'ADMIN' | 'EDITOR' | 'VIEWER'>('EDITOR');
@@ -38,8 +39,6 @@ export function WorkspaceMembersPage() {
 
   const loadData = useCallback(async () => {
     if (!workspaceId) return;
-    setLoading(true);
-    setError(null);
     try {
       const memberList = await apiFetch<WorkspaceMember[]>(`/workspaces/${workspaceId}/members`);
       setMembers(memberList);
@@ -53,16 +52,47 @@ export function WorkspaceMembersPage() {
       } else {
         setInvitations([]);
       }
+      setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to load workspace members.');
     } finally {
-      setLoading(false);
+      setLoadedId(workspaceId);
     }
   }, [workspaceId, user?.id]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    if (!workspaceId) return;
+    let active = true;
+
+    apiFetch<WorkspaceMember[]>(`/workspaces/${workspaceId}/members`)
+      .then(async (memberList) => {
+        if (!active) return;
+        setMembers(memberList);
+        const currentRole = memberList.find((m) => m.userId === user?.id)?.role;
+        if (currentRole === 'OWNER' || currentRole === 'ADMIN') {
+          const inviteList = await apiFetch<WorkspaceInvitation[]>(
+            `/workspaces/${workspaceId}/invitations`,
+          );
+          if (active) setInvitations(inviteList);
+        } else {
+          setInvitations([]);
+        }
+        if (active) {
+          setError(null);
+          setLoadedId(workspaceId);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof ApiError ? err.message : 'Unable to load workspace members.');
+          setLoadedId(workspaceId);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [workspaceId, user?.id]);
 
   const handleCreateInvite = async (event: FormEvent) => {
     event.preventDefault();

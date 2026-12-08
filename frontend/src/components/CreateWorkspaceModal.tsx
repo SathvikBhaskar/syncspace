@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { useToast } from '@/context/ToastContext';
+import { useToast } from '@/hooks/useToast';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { Workspace } from '@/types/api';
 

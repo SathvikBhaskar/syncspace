@@ -4,7 +4,7 @@ import type { WorkspaceOutletContext } from '@/components/AppShell';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Input';
-import { useToast } from '@/context/ToastContext';
+import { useToast } from '@/hooks/useToast';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { Workspace } from '@/types/api';
 
@@ -17,16 +17,15 @@ export function WorkspaceSettingsPage() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const loading = Boolean(workspaceId) && loadedId !== workspaceId;
 
   useEffect(() => {
     if (!workspaceId) return;
     let active = true;
-    setLoading(true);
-    setError(null);
 
     apiFetch<Workspace>(`/workspaces/${workspaceId}`)
       .then((ws) => {
@@ -34,14 +33,15 @@ export function WorkspaceSettingsPage() {
         setWorkspace(ws);
         setName(ws.name);
         setDescription(ws.description ?? '');
+        setError(null);
+        setLoadedId(workspaceId);
       })
       .catch((err) => {
         if (active) {
+          setWorkspace(null);
           setError(err instanceof ApiError ? err.message : 'Unable to load settings.');
+          setLoadedId(workspaceId);
         }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
       });
 
     return () => {

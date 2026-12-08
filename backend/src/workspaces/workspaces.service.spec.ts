@@ -104,10 +104,7 @@ describe('WorkspacesService', () => {
     prismaMock.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
       cb({
         workspaceMember: {
-          findUnique: jest
-            .fn()
-            .mockResolvedValueOnce({ id: 'm1', role: WorkspaceRole.OWNER })
-            .mockResolvedValueOnce(null),
+          findUnique: jest.fn().mockResolvedValue(null),
         },
       }),
     );

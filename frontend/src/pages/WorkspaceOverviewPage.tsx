@@ -12,26 +12,29 @@ export function WorkspaceOverviewPage() {
   const { openCreateModal } = useOutletContext<WorkspaceOutletContext>();
 
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const loading = Boolean(workspaceId) && loadedId !== workspaceId;
 
   useEffect(() => {
     if (!workspaceId) return;
     let active = true;
-    setLoading(true);
-    setError(null);
 
     apiFetch<Workspace>(`/workspaces/${workspaceId}`)
       .then((data) => {
-        if (active) setWorkspace(data);
+        if (active) {
+          setWorkspace(data);
+          setError(null);
+          setLoadedId(workspaceId);
+        }
       })
       .catch((err) => {
         if (active) {
+          setWorkspace(null);
           setError(err instanceof ApiError ? err.message : 'Unable to load workspace.');
+          setLoadedId(workspaceId);
         }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
       });
 
     return () => {

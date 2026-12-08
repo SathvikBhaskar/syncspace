@@ -21,8 +21,8 @@ import { CreateWorkspaceModal } from '@/components/CreateWorkspaceModal';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge, RoleBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { useAuth } from '@/context/AuthContext';
-import { useTheme } from '@/context/ThemeContext';
+import { useAuth } from '@/hooks/useAuth';
+import { useTheme } from '@/hooks/useTheme';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { Workspace } from '@/types/api';
@@ -50,19 +50,25 @@ export function AppShell() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
   const reloadWorkspaces = useCallback(async (): Promise<Workspace[]> => {
-    setLoadingWorkspaces(true);
-    try {
-      const list = await apiFetch<Workspace[]>('/workspaces');
-      setWorkspaces(list);
-      return list;
-    } finally {
-      setLoadingWorkspaces(false);
-    }
+    const list = await apiFetch<Workspace[]>('/workspaces');
+    setWorkspaces(list);
+    setLoadingWorkspaces(false);
+    return list;
   }, []);
 
   useEffect(() => {
-    void reloadWorkspaces();
-  }, [reloadWorkspaces]);
+    let active = true;
+    apiFetch<Workspace[]>('/workspaces')
+      .then((list) => {
+        if (active) setWorkspaces(list);
+      })
+      .finally(() => {
+        if (active) setLoadingWorkspaces(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeWorkspace =
     workspaces.find((ws) => ws.id === workspaceId) ?? workspaces[0] ?? null;

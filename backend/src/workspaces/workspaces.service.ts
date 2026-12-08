@@ -350,16 +350,6 @@ export class WorkspacesService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      const currentOwnerMembership = await tx.workspaceMember.findUnique({
-        where: {
-          workspaceId_userId: { workspaceId, userId: currentOwnerId },
-        },
-      });
-
-      if (!currentOwnerMembership || currentOwnerMembership.role !== WorkspaceRole.OWNER) {
-        throw new ForbiddenException('Only the current workspace owner can transfer ownership');
-      }
-
       const targetMembership = await tx.workspaceMember.findUnique({
         where: {
           workspaceId_userId: { workspaceId, userId: newOwnerUserId },
@@ -370,15 +360,29 @@ export class WorkspacesService {
         throw new NotFoundException('Target user is not a member of this workspace');
       }
 
-      await tx.workspace.update({
-        where: { id: workspaceId },
+      // Atomic conditional update acquires row lock on workspaces and prevents
+      // concurrent transfers under READ COMMITTED from creating multiple OWNERs.
+      const claimedWorkspace = await tx.workspace.updateMany({
+        where: { id: workspaceId, ownerId: currentOwnerId },
         data: { ownerId: newOwnerUserId },
       });
 
-      await tx.workspaceMember.update({
-        where: { id: currentOwnerMembership.id },
+      if (claimedWorkspace.count !== 1) {
+        throw new ForbiddenException('Only the current workspace owner can transfer ownership');
+      }
+
+      const demoted = await tx.workspaceMember.updateMany({
+        where: {
+          workspaceId,
+          userId: currentOwnerId,
+          role: WorkspaceRole.OWNER,
+        },
         data: { role: WorkspaceRole.ADMIN },
       });
+
+      if (demoted.count !== 1) {
+        throw new ForbiddenException('Only the current workspace owner can transfer ownership');
+      }
 
       await tx.workspaceMember.update({
         where: { id: targetMembership.id },

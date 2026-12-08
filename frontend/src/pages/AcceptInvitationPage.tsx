@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { MailCheck, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { useAuth } from '@/context/AuthContext';
-import { useToast } from '@/context/ToastContext';
+import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/hooks/useToast';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { WorkspaceRole } from '@/types/api';
 

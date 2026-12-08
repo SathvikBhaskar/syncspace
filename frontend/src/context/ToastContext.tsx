@@ -1,20 +1,13 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { useCallback, useState, type ReactNode } from 'react';
+import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { ToastContext, type ToastVariant } from '@/context/contexts';
 import { cn } from '@/lib/utils';
-
-type ToastVariant = 'success' | 'error' | 'info';
 
 interface ToastItem {
   id: string;
   message: string;
   variant: ToastVariant;
 }
-
-interface ToastContextValue {
-  pushToast: (message: string, variant?: ToastVariant) => void;
-}
-
-const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -69,12 +62,4 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       </div>
     </ToastContext.Provider>
   );
-}
-
-export function useToast(): ToastContextValue {
-  const ctx = useContext(ToastContext);
-  if (!ctx) {
-    throw new Error('useToast must be used inside ToastProvider');
-  }
-  return ctx;
 }

@@ -62,3 +62,31 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Regression Tests Added:** `test/workspaces-rbac-invitations.integration.spec.ts` asserts `expiredRecord.status === 'EXPIRED'` against live PostgreSQL.
 - **Current Resolution Status:** RESOLVED
 - **Lessons Learned:** Never perform persistent audit/state-transition writes inside a Prisma transaction that intentionally throws to reject a request; return a result object and commit the rejection state cleanly outside the aborted transaction.
+
+---
+
+## ISS-003 — Concurrent Ownership Transfers Created Duplicate OWNER Members Under READ COMMITTED
+
+- **Issue ID:** ISS-003
+- **Related Task ID:** P1-06 / Phase 2 Step 0 Concurrency Audit
+- **Date Identified:** 2026-12-08
+- **Expected Behavior:** Sending two simultaneous `POST /api/v1/workspaces/:workspaceId/transfer-ownership` requests from the current owner allows at most one transfer (`200`), rejects the other, and leaves exactly one `OWNER` matching `workspaces.owner_id`.
+- **Actual Behavior:** Both concurrent requests passed the initial `findUnique` check under PostgreSQL's default `READ COMMITTED` isolation before either committed, returning `200` for both and promoting two members to `OWNER`.
+- **Error Messages / Sanitized Logs:**
+  ```
+  Expected length: 1
+  Received length: 2
+  at test/concurrency.integration.spec.ts:165:31
+  ```
+- **Steps to Reproduce:** Dispatch `Promise.all` with two `POST /workspaces/:id/transfer-ownership` requests targeting two different `ADMIN` members simultaneously.
+- **Initial Hypotheses:** Plain `findUnique` + unconditional `update` does not serialize concurrent writers on the same workspace row under `READ COMMITTED`.
+- **Investigation Performed:** Reviewed `WorkspacesService.transferOwnership` transaction logic; verified PostgreSQL re-evaluates `UPDATE ... WHERE owner_id = $currentOwnerId` after acquiring the row lock.
+- **Root Cause:** Non-atomic read-then-write check (`findUnique` followed by unconditional `update`) allowed two concurrent transactions to both observe `role === OWNER` before either updated the row.
+- **Alternative Solutions Considered:**
+  1. `Serializable` isolation level (would require retry loops on `P2034` serialization errors).
+  2. Atomic conditional `updateMany({ where: { id: workspaceId, ownerId: currentOwnerId } })` + `updateMany({ where: { workspaceId, userId: currentOwnerId, role: OWNER } })` inside `$transaction`.
+- **Fix Implemented:** Replaced read-then-write with atomic conditional `updateMany` checks on `workspaces.ownerId` and `workspace_members.role = OWNER` inside `$transaction`, throwing `ForbiddenException` if `count !== 1`.
+- **Verification Results:** `npm test -- src/workspaces/workspaces.service.spec.ts` (4/4 passed) and `npm run test:integration -- test/concurrency.integration.spec.ts` (3/3 passed).
+- **Regression Tests Added:** `backend/test/concurrency.integration.spec.ts` ("preserves single OWNER invariant under concurrent transfer-ownership requests").
+- **Current Resolution Status:** RESOLVED
+- **Lessons Learned:** Under PostgreSQL `READ COMMITTED`, enforce state transitions with atomic conditional `UPDATE ... WHERE expected_state` predicates (checking affected row count) rather than `SELECT` + `UPDATE`.
