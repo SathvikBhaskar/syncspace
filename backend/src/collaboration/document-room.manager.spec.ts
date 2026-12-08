@@ -96,4 +96,49 @@ describe('DocumentRoomManager', () => {
     expect(second.duplicate).toBe(true);
     expect(persistenceMock.appendUpdate).toHaveBeenCalledTimes(1);
   });
+
+  it('serializes version restoration inside persistQueue so subsequent stale-generation updates reject cleanly', async () => {
+    await manager.joinRoom('doc-1', 'sock-1');
+
+    const v1Doc = new Y.Doc();
+    v1Doc.getText('content').insert(0, 'Restored V1');
+    const v1Snapshot = Y.encodeStateAsUpdate(v1Doc);
+
+    let releaseRestore!: () => void;
+    persistenceMock.restoreVersion.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseRestore = () =>
+            resolve({
+              generation: 2,
+              restoredFromVersionNumber: 1,
+              yjsSnapshot: v1Snapshot,
+            });
+        }),
+    );
+
+    const restorePromise = manager.restoreVersion('doc-1', 'ver-1', 'u1');
+
+    const staleClient = new Y.Doc();
+    staleClient.getText('content').insert(0, 'Late gen-1 edit');
+    const staleUpdate = Y.encodeStateAsUpdate(staleClient);
+
+    const concurrentUpdatePromise = manager.applyAndPersistUpdate(
+      'doc-1',
+      'u2',
+      staleUpdate,
+      1,
+    );
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(persistenceMock.appendUpdate).not.toHaveBeenCalled();
+
+    releaseRestore();
+    const restored = await restorePromise;
+    expect(restored.generation).toBe(2);
+
+    await expect(concurrentUpdatePromise).rejects.toThrow(StaleGenerationError);
+    expect(persistenceMock.appendUpdate).not.toHaveBeenCalled();
+    expect(manager.getRoom('doc-1')?.doc.getText('content').toJSON()).toBe('Restored V1');
+  });
 });

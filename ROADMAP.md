@@ -54,12 +54,24 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 ## Phase 3 — Productivity Features (Days 11–16)
 
+> Note: Original placeholder `P3-02` (Document version history & restoration) was delivered early in Phase 2 (`P2-09`). The reconciled Phase 3 breakdown below uses `P3-01`–`P3-14`.
+
 | ID | Task | Dependencies | Status | Start | Complete | Acceptance Criteria |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| P3-01 | Implement Kanban task board (boards, columns, tasks, ordering) | P1-06 | PLANNED | — | — | Real-time/transactional card moves, priority/assignee/due date updates; role checks & concurrent move safety. |
-| P3-02 | Implement document version history & safe restoration | P2-04 | PLANNED | — | — | Snapshots captured on milestones/manual save; diff/preview view; restoring a version updates collaborative Yjs state without corrupting active clients. |
-| P3-03 | Implement document comments, `@mentions`, and notifications | P2-01, P1-06 | PLANNED | — | — | Threaded comments on docs/tasks; `@mention` parsing triggers persistent + real-time notifications; mark-as-read flow. |
-| P3-04 | Implement global search & workspace activity logs | P2-01, P3-01 | PLANNED | — | — | Indexed search across workspace docs & tasks; immutable activity feed for key workspace actions. |
+| P3-01 | Kanban board management (`BoardsModule`) | P1-06 | IN PROGRESS | 2026-12-08 | — | Workspace-scoped board CRUD, archive/restore, atomic default columns, strict workspace isolation & `VIEWER` read-only enforcement. |
+| P3-02 | Task & column management | P3-01 | PLANNED | — | — | Column create/rename/delete (safe non-empty task migration required), task CRUD, priority/deadline/completion, filtering/sorting. |
+| P3-03 | Drag-and-drop & concurrent task reordering | P3-02 | PLANNED | — | — | `dnd-kit` drag-and-drop + keyboard move; optimistic UI rollback on conflict; deterministic row-locked transactions + `version` check. |
+| P3-04 | Real-time board synchronization | P3-03, P2-04 | PLANNED | — | — | Authorized Socket.IO `board:<id>` subscriptions broadcasting committed board/column/task mutations; removed members unsubscribed live. |
+| P3-05 | Task assignments, labels & deadlines | P3-02 | PLANNED | — | — | Validated same-workspace assignees, labels, due dates, assignment notifications, My Tasks view. |
+| P3-06 | Document & task comments | P3-02, P2-01 | PLANNED | — | — | Unified threaded comment system for docs/tasks, author edit, moderator delete, resolve/reopen, pagination. |
+| P3-07 | User mentions (`@mentions`) | P3-06 | PLANNED | — | — | `@` member autocomplete, stable `@[Name](userId)` ID tokens validated on backend, distinct pills, member mention notifications. |
+| P3-08 | Persistent notifications (`NotificationsModule`) | P3-05, P3-07 | PLANNED | — | — | PostgreSQL-backed notifications (assignments, mentions, replies, role changes) with deduplication, unread count, mark read/all read. |
+| P3-09 | Real-time notifications & notification center UI | P3-08, P2-04 | PLANNED | — | — | Authenticated `user:<id>` Socket.IO delivery, reconnect catch-up, header bell badge, dropdown & full inbox page. |
+| P3-10 | Global workspace search | P2-01, P3-02 | PLANNED | — | — | PostgreSQL FTS (`GIN`) + `pg_trgm` across docs, boards, tasks; documented index freshness strategy; `Ctrl/Cmd+K` command palette. |
+| P3-11 | Workspace activity history (`ActivityModule`) | P3-02, P2-01 | PLANNED | — | — | Paginated non-sensitive audit feed for workspace/doc/board/task actions (`activity_logs`). |
+| P3-12 | Workspace dashboard & shell integration | P3-01..P3-11 | PLANNED | — | — | Genuine overview stats (recent docs/boards, my tasks, upcoming deadlines, completion counts, activity, unread notifications) & sidebar links. |
+| P3-13 | Phase 3 testing & security verification | P3-12 | PLANNED | — | — | Unit, concurrency (all 6 move scenarios), FTS/freshness, Socket.IO real-time integration, & multi-browser Playwright E2E + Phase 1–2 regressions pass. |
+| P3-14 | Phase 3 benchmarking & acceptance gate | P3-13 | PLANNED | — | — | `benchmark-phase3.mjs` search/Kanban/notification metrics recorded in `BENCHMARKS.md`; ADRs & docs synced; `PHASE_3_ACCEPTANCE_REPORT.md` delivered. |
 
 ---
 

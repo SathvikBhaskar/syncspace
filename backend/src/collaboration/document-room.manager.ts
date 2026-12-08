@@ -246,33 +246,43 @@ export class DocumentRoomManager implements OnModuleDestroy {
 
   async restoreVersion(documentId: string, versionId: string, userId: string) {
     const activeRoom = this.rooms.get(documentId);
-    if (activeRoom) {
-      await activeRoom.persistQueue;
-    }
 
-    const currentBytes = activeRoom ? Y.encodeStateAsUpdate(activeRoom.doc) : undefined;
-    const currentText = activeRoom ? extractPlainTextFromYDoc(activeRoom.doc) : undefined;
+    const executeRestore = async () => {
+      const currentBytes = activeRoom ? Y.encodeStateAsUpdate(activeRoom.doc) : undefined;
+      const currentText = activeRoom ? extractPlainTextFromYDoc(activeRoom.doc) : undefined;
 
-    const restored = await this.persistence.restoreVersion(
-      documentId,
-      versionId,
-      userId,
-      currentBytes,
-      currentText,
-    );
+      const restored = await this.persistence.restoreVersion(
+        documentId,
+        versionId,
+        userId,
+        currentBytes,
+        currentText,
+      );
 
-    if (activeRoom) {
-      const nextDoc = new Y.Doc();
-      if (restored.yjsSnapshot.byteLength > 0) {
-        Y.applyUpdate(nextDoc, restored.yjsSnapshot, 'version-restore');
+      if (activeRoom) {
+        const nextDoc = new Y.Doc();
+        if (restored.yjsSnapshot.byteLength > 0) {
+          Y.applyUpdate(nextDoc, restored.yjsSnapshot, 'version-restore');
+        }
+        activeRoom.doc.destroy();
+        activeRoom.doc = nextDoc;
+        activeRoom.generation = restored.generation;
+        activeRoom.uncompactedCount = 0;
       }
-      activeRoom.doc.destroy();
-      activeRoom.doc = nextDoc;
-      activeRoom.generation = restored.generation;
-      activeRoom.uncompactedCount = 0;
+
+      return restored;
+    };
+
+    if (!activeRoom) {
+      return executeRestore();
     }
 
-    return restored;
+    const restorePromise = activeRoom.persistQueue.then(executeRestore, executeRestore);
+    activeRoom.persistQueue = restorePromise.then(
+      () => undefined,
+      () => undefined,
+    );
+    return restorePromise;
   }
 
   async onModuleDestroy(): Promise<void> {
