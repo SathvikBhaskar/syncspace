@@ -21,6 +21,13 @@ export interface DocumentJoinAuthResult {
   generation: number;
 }
 
+export interface BoardJoinAuthResult {
+  boardId: string;
+  workspaceId: string;
+  role: WorkspaceRole;
+  isArchived: boolean;
+}
+
 @Injectable()
 export class CollaborationAuthService {
   constructor(
@@ -125,6 +132,45 @@ export class CollaborationAuthService {
       role: membership.role,
       isArchived: doc.isArchived,
       generation: doc.generation,
+    };
+  }
+
+  async authorizeBoardJoin(
+    boardId: string,
+    userId: string,
+  ): Promise<BoardJoinAuthResult | null> {
+    const board = await this.prisma.board.findUnique({
+      where: { id: boardId },
+      select: {
+        id: true,
+        workspaceId: true,
+        isArchived: true,
+      },
+    });
+
+    if (!board) {
+      return null;
+    }
+
+    const membership = await this.prisma.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: board.workspaceId,
+          userId,
+        },
+      },
+      select: { role: true },
+    });
+
+    if (!membership || !hasPermissions(membership.role, [WorkspacePermission.WORKSPACE_READ])) {
+      return null;
+    }
+
+    return {
+      boardId: board.id,
+      workspaceId: board.workspaceId,
+      role: membership.role,
+      isArchived: board.isArchived,
     };
   }
 

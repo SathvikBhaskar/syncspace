@@ -31,6 +31,7 @@ interface SocketSessionState {
   user: AuthenticatedUser;
   expMs: number;
   rooms: Map<string, { workspaceId: string; role: WorkspaceRole }>;
+  boardRooms: Map<string, { workspaceId: string; role: WorkspaceRole }>;
   updateTimestamps: number[];
   presenceTimestamps: number[];
 }
@@ -110,6 +111,26 @@ export class CollaborationGateway
       this.collabEvents.onDocumentDeleted(({ documentId }) => {
         void this.handleDocumentDeleted(documentId);
       }),
+      this.collabEvents.onBoardChanged((event) => {
+        this.server?.to(this.boardRoomName(event.boardId)).emit('board:event', event);
+        if (event.type === 'board.deleted') {
+          void this.handleBoardDeleted(event.boardId);
+        }
+      }),
+      this.collabEvents.onNotificationCreated((payload) => {
+        this.server?.to(this.userRoomName(payload.userId)).emit('notification:new', payload);
+      }),
+      this.collabEvents.onNotificationRead((payload) => {
+        this.server?.to(this.userRoomName(payload.userId)).emit('notification:read', payload);
+      }),
+      this.collabEvents.onNotificationReadAll((payload) => {
+        this.server?.to(this.userRoomName(payload.userId)).emit('notification:read-all', payload);
+      }),
+      this.collabEvents.onCommentChanged((payload) => {
+        if (payload.entityType === 'document') {
+          this.server?.to(this.roomName(payload.entityId)).emit('comment:event', payload);
+        }
+      }),
     );
   }
 
@@ -132,9 +153,12 @@ export class CollaborationGateway
       user: auth.user,
       expMs: auth.expMs,
       rooms: new Map(),
+      boardRooms: new Map(),
       updateTimestamps: [],
       presenceTimestamps: [],
     });
+
+    void client.join(this.userRoomName(auth.user.id));
   }
 
   async handleDisconnect(client: Socket): Promise<void> {
@@ -499,6 +523,60 @@ export class CollaborationGateway
     });
   }
 
+  @SubscribeMessage('board:join')
+  async handleBoardJoin(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { boardId?: string },
+  ): Promise<void> {
+    const session = this.requireActiveSession(client);
+    if (!session) return;
+
+    const boardId = payload?.boardId;
+    if (!boardId || !UUID_REGEX.test(boardId)) {
+      client.emit('board:error', {
+        code: 'INVALID_PAYLOAD',
+        message: 'Valid boardId is required',
+      });
+      return;
+    }
+
+    const authz = await this.authService.authorizeBoardJoin(boardId, session.user.id);
+    if (!authz) {
+      client.emit('board:error', {
+        code: 'FORBIDDEN',
+        message: 'You do not have access to this board',
+        boardId,
+      });
+      return;
+    }
+
+    session.boardRooms.set(boardId, {
+      workspaceId: authz.workspaceId,
+      role: authz.role,
+    });
+    await client.join(this.boardRoomName(boardId));
+
+    client.emit('board:joined', {
+      boardId: authz.boardId,
+      workspaceId: authz.workspaceId,
+      role: authz.role,
+      isArchived: authz.isArchived,
+    });
+  }
+
+  @SubscribeMessage('board:leave')
+  async handleBoardLeave(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { boardId?: string },
+  ): Promise<void> {
+    const session = this.socketSessions.get(client.id);
+    const boardId = payload?.boardId;
+    if (!session || !boardId) return;
+
+    session.boardRooms.delete(boardId);
+    await client.leave(this.boardRoomName(boardId));
+  }
+
   broadcastVersionRestored(
     documentId: string,
     payload: {
@@ -545,6 +623,13 @@ export class CollaborationGateway
           collaborators,
         });
       }
+
+      for (const [boardId, meta] of session.boardRooms.entries()) {
+        if (meta.workspaceId !== workspaceId) continue;
+        meta.role = role;
+        const socket = this.getSocketById(socketId);
+        socket?.emit('board:role-updated', { boardId, workspaceId, role });
+      }
     }
   }
 
@@ -570,6 +655,25 @@ export class CollaborationGateway
           socketId,
           userId,
         });
+      }
+
+      for (const [boardId, meta] of Array.from(session.boardRooms.entries())) {
+        if (meta.workspaceId !== workspaceId) continue;
+        session.boardRooms.delete(boardId);
+        await socket?.leave(this.boardRoomName(boardId));
+        socket?.emit('board:access-revoked', {
+          boardId,
+          reason: 'You were removed from this workspace',
+        });
+      }
+    }
+  }
+
+  private async handleBoardDeleted(boardId: string): Promise<void> {
+    for (const [socketId, session] of this.socketSessions.entries()) {
+      if (session.boardRooms.has(boardId)) {
+        session.boardRooms.delete(boardId);
+        await this.getSocketById(socketId)?.leave(this.boardRoomName(boardId));
       }
     }
   }
@@ -628,6 +732,14 @@ export class CollaborationGateway
 
   private roomName(documentId: string): string {
     return `doc:${documentId}`;
+  }
+
+  private boardRoomName(boardId: string): string {
+    return `board:${boardId}`;
+  }
+
+  private userRoomName(userId: string): string {
+    return `user:${userId}`;
   }
 
   private emitError(
