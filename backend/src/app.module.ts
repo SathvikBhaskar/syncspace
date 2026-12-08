@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ActivityModule } from './activity/activity.module';
 import { AuthModule } from './auth/auth.module';
 import { CollaborationEventsModule } from './collaboration/collaboration-events.module';
+import { CommentsModule } from './comments/comments.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { validateEnv } from './config/env.validation';
 import { DocumentsModule } from './documents/documents.module';
@@ -42,6 +43,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     WorkspacesModule,
     InvitationsModule,
     DocumentsModule,
+    CommentsModule,
   ],
   providers: [
     {

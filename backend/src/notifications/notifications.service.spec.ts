@@ -45,9 +45,10 @@ describe('NotificationsService', () => {
   });
 
   it('skips creating self-notifications when actorId equals userId', async () => {
+    const createMock = jest.fn();
     const tx = {
       notification: {
-        create: jest.fn(),
+        create: createMock,
         createMany: jest.fn(),
         findUnique: jest.fn(),
       },
@@ -65,14 +66,15 @@ describe('NotificationsService', () => {
     });
 
     expect(result).toBeNull();
-    expect(tx.notification.create).not.toHaveBeenCalled();
+    expect(createMock).not.toHaveBeenCalled();
   });
 
   it('deduplicates notifications cleanly with skipDuplicates when dedupeKey matches', async () => {
+    const createManyMock = jest.fn().mockResolvedValue({ count: 0 });
     const tx = {
       notification: {
         create: jest.fn(),
-        createMany: jest.fn().mockResolvedValue({ count: 0 }),
+        createMany: createManyMock,
         findUnique: jest.fn(),
       },
     } as unknown as Prisma.TransactionClient;
@@ -89,7 +91,7 @@ describe('NotificationsService', () => {
       dedupeKey: 'mention:c1:u2',
     });
 
-    expect(tx.notification.createMany).toHaveBeenCalledWith(
+    expect(createManyMock).toHaveBeenCalledWith(
       expect.objectContaining({ skipDuplicates: true }),
     );
     expect(result).toBeNull();
