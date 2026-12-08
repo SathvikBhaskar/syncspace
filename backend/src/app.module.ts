@@ -3,8 +3,10 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
+import { CollaborationEventsModule } from './collaboration/collaboration-events.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { validateEnv } from './config/env.validation';
+import { DocumentsModule } from './documents/documents.module';
 import { HealthModule } from './health/health.module';
 import { InvitationsModule } from './invitations/invitations.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -29,11 +31,13 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     }),
     PrismaModule,
     RedisModule,
+    CollaborationEventsModule,
     HealthModule,
     AuthModule,
     UsersModule,
     WorkspacesModule,
     InvitationsModule,
+    DocumentsModule,
   ],
   providers: [
     {

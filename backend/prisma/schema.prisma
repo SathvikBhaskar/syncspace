@@ -148,10 +148,12 @@ model Document {
   createdById String?  @map("created_by_id") @db.Uuid
   updatedById String?  @map("updated_by_id") @db.Uuid
   title       String
-  yjsState    Bytes?   @map("yjs_state")
-  plainText   String   @default("") @map("plain_text")
-  isArchived  Boolean  @default(false) @map("is_archived")
-  createdAt   DateTime @default(now()) @map("created_at")
+  yjsState    Bytes?    @map("yjs_state")
+  plainText   String    @default("") @map("plain_text")
+  generation  Int       @default(1) @map("generation")
+  isArchived  Boolean   @default(false) @map("is_archived")
+  archivedAt  DateTime? @map("archived_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

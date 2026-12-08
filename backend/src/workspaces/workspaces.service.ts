@@ -3,8 +3,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { CollaborationEventsService } from '../collaboration/collaboration-events.service';
 import { WorkspaceRole } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateWorkspaceDto } from './dto/create-workspace.dto';
@@ -13,7 +15,10 @@ import { canChangeMemberRole, canRemoveMember } from './permissions';
 
 @Injectable()
 export class WorkspacesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly collabEvents?: CollaborationEventsService,
+  ) {}
 
   async create(userId: string, dto: CreateWorkspaceDto) {
     const baseSlug = this.slugify(dto.name);
@@ -285,7 +290,7 @@ export class WorkspacesService {
         },
       });
 
-      return {
+      const updatedMember = {
         id: updated.id,
         workspaceId: updated.workspaceId,
         userId: updated.userId,
@@ -293,6 +298,14 @@ export class WorkspacesService {
         joinedAt: updated.joinedAt,
         user: updated.user,
       };
+      return updatedMember;
+    }).then((result) => {
+      this.collabEvents?.emitMemberRoleUpdated({
+        workspaceId,
+        userId: result.userId,
+        role: result.role,
+      });
+      return result;
     });
   }
 
@@ -302,7 +315,7 @@ export class WorkspacesService {
     actorUserId: string,
     actorRole: WorkspaceRole,
   ): Promise<{ removed: true; id: string }> {
-    return this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const target = await tx.workspaceMember.findFirst({
         where: { id: memberId, workspaceId },
       });
@@ -336,8 +349,15 @@ export class WorkspacesService {
         },
       });
 
-      return { removed: true, id: target.id };
+      return { removed: true as const, id: target.id, targetUserId: target.userId };
     });
+
+    this.collabEvents?.emitMemberRemoved({
+      workspaceId,
+      userId: outcome.targetUserId,
+    });
+
+    return { removed: outcome.removed, id: outcome.id };
   }
 
   async transferOwnership(
@@ -408,6 +428,18 @@ export class WorkspacesService {
         previousOwnerId: currentOwnerId,
         newOwnerUserId,
       };
+    }).then((result) => {
+      this.collabEvents?.emitMemberRoleUpdated({
+        workspaceId,
+        userId: currentOwnerId,
+        role: WorkspaceRole.ADMIN,
+      });
+      this.collabEvents?.emitMemberRoleUpdated({
+        workspaceId,
+        userId: newOwnerUserId,
+        role: WorkspaceRole.OWNER,
+      });
+      return result;
     });
   }
 
