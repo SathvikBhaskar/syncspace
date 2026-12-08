@@ -7,10 +7,13 @@ import {
   History,
   Loader2,
   Lock,
+  MessageSquare,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CommentThreadPanel } from '@/components/comments/CommentThreadPanel';
 import { CollaborativeEditor } from '@/components/editor/CollaborativeEditor';
 import { VersionHistoryDrawer } from '@/components/editor/VersionHistoryDrawer';
 import { Avatar } from '@/components/ui/Avatar';
@@ -67,6 +70,7 @@ export function DocumentEditorPage() {
   });
 
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [restoreSeed, setRestoreSeed] = useState<{
     generation: number;
     stateUpdate: Uint8Array;
@@ -341,6 +345,14 @@ export function DocumentEditorPage() {
           <Button
             size="sm"
             variant="secondary"
+            onClick={() => setCommentsOpen(true)}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            Comments
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => setHistoryOpen(true)}
           >
             <History className="h-3.5 w-3.5" />
@@ -406,6 +418,41 @@ export function DocumentEditorPage() {
           // Server broadcasts document:restored to active room sockets cleanly.
         }}
       />
+
+      {commentsOpen && effectiveRole && (
+        <div
+          className="fixed inset-0 z-40 flex justify-end bg-black/40"
+          onClick={() => setCommentsOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Document comments"
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-md flex-col border-l bg-[hsl(var(--background))] shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b px-4 py-3">
+              <h2 className="text-sm font-semibold">Document Discussion</h2>
+              <button
+                type="button"
+                onClick={() => setCommentsOpen(false)}
+                aria-label="Close document comments"
+                className="rounded p-1 text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              <CommentThreadPanel
+                workspaceId={docMeta.workspaceId}
+                targetType="document"
+                targetId={docMeta.id}
+                myRole={effectiveRole}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

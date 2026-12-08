@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
+  Bell,
   ChevronDown,
   Kanban,
   Layers,
@@ -10,7 +12,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Search,
   Settings,
+  SquareCheckBig,
   Sun,
   User as UserIcon,
   Users,
@@ -18,13 +22,16 @@ import {
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { CreateWorkspaceModal } from '@/components/CreateWorkspaceModal';
 import { DocumentTree } from '@/components/DocumentTree';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { CommandSearchModal } from '@/components/search/CommandSearchModal';
 import { Avatar } from '@/components/ui/Avatar';
-import { Badge, RoleBadge } from '@/components/ui/Badge';
+import { RoleBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { WorkspaceSocketClient } from '@/lib/workspace-socket';
 import type { Workspace } from '@/types/api';
 
 export interface WorkspaceOutletContext {
@@ -33,6 +40,7 @@ export interface WorkspaceOutletContext {
   loadingWorkspaces: boolean;
   reloadWorkspaces: () => Promise<Workspace[]>;
   openCreateModal: () => void;
+  socketClient: WorkspaceSocketClient;
 }
 
 export function AppShell() {
@@ -48,6 +56,27 @@ export function AppShell() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [socketClient] = useState(() => new WorkspaceSocketClient());
+
+  useEffect(() => {
+    if (!user) return;
+    socketClient.connect();
+    return () => {
+      socketClient.destroy();
+    };
+  }, [user, socketClient]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const reloadWorkspaces = useCallback(async (): Promise<Workspace[]> => {
     const list = await apiFetch<Workspace[]>('/workspaces');
@@ -186,6 +215,38 @@ export function AppShell() {
               {!sidebarCollapsed && <span>Overview</span>}
             </NavLink>
             <NavLink
+              to={`/workspaces/${activeWorkspace.id}/boards`}
+              className={navLinkClass}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Kanban className="h-4 w-4 shrink-0" />
+              {!sidebarCollapsed && <span>Boards</span>}
+            </NavLink>
+            <NavLink
+              to={`/workspaces/${activeWorkspace.id}/my-tasks`}
+              className={navLinkClass}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <SquareCheckBig className="h-4 w-4 shrink-0" />
+              {!sidebarCollapsed && <span>My Tasks</span>}
+            </NavLink>
+            <NavLink
+              to={`/workspaces/${activeWorkspace.id}/activity`}
+              className={navLinkClass}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Activity className="h-4 w-4 shrink-0" />
+              {!sidebarCollapsed && <span>Activity</span>}
+            </NavLink>
+            <NavLink
+              to={`/workspaces/${activeWorkspace.id}/notifications`}
+              className={navLinkClass}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Bell className="h-4 w-4 shrink-0" />
+              {!sidebarCollapsed && <span>Notifications</span>}
+            </NavLink>
+            <NavLink
               to={`/workspaces/${activeWorkspace.id}/members`}
               className={navLinkClass}
               onClick={() => setMobileMenuOpen(false)}
@@ -203,29 +264,11 @@ export function AppShell() {
             </NavLink>
 
             {!sidebarCollapsed && (
-              <>
-                <DocumentTree
-                  workspaceId={activeWorkspace.id}
-                  myRole={activeWorkspace.myRole}
-                  onNavigateItem={() => setMobileMenuOpen(false)}
-                />
-                <div className="pt-4">
-                  <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
-                    Upcoming Phases
-                  </p>
-                  <div
-                    aria-disabled="true"
-                    className="flex items-center justify-between rounded-md px-2.5 py-2 text-sm text-[hsl(var(--muted-foreground))] opacity-60 cursor-not-allowed"
-                    title="Scheduled for Phase 3 — Productivity Features"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Kanban className="h-4 w-4 shrink-0" />
-                      Kanban Board
-                    </span>
-                    <Badge>Phase 3</Badge>
-                  </div>
-                </div>
-              </>
+              <DocumentTree
+                workspaceId={activeWorkspace.id}
+                myRole={activeWorkspace.myRole}
+                onNavigateItem={() => setMobileMenuOpen(false)}
+              />
             )}
           </nav>
         )}
@@ -298,6 +341,28 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
+            {activeWorkspace && (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Global search"
+                className="inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Search...</span>
+                <kbd className="hidden rounded border px-1 text-[10px] sm:inline">
+                  Ctrl+K
+                </kbd>
+              </button>
+            )}
+
+            {user && (
+              <NotificationBell
+                socketClient={socketClient}
+                activeWorkspaceId={activeWorkspace?.id}
+              />
+            )}
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -364,6 +429,7 @@ export function AppShell() {
                 loadingWorkspaces,
                 reloadWorkspaces,
                 openCreateModal: () => setCreateModalOpen(true),
+                socketClient,
               } satisfies WorkspaceOutletContext
             }
           />
@@ -374,6 +440,12 @@ export function AppShell() {
         open={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
         onCreated={handleCreated}
+      />
+
+      <CommandSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        workspaceId={activeWorkspace?.id}
       />
     </div>
   );

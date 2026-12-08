@@ -5,10 +5,15 @@ import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { AcceptInvitationPage } from '@/pages/AcceptInvitationPage';
+import { BoardDetailPage } from '@/pages/BoardDetailPage';
+import { BoardsListPage } from '@/pages/BoardsListPage';
 import { DocumentEditorPage } from '@/pages/DocumentEditorPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { MyTasksPage } from '@/pages/MyTasksPage';
+import { NotificationsPage } from '@/pages/NotificationsPage';
 import { ProfileSettingsPage } from '@/pages/ProfileSettingsPage';
 import { RegisterPage } from '@/pages/RegisterPage';
+import { WorkspaceActivityPage } from '@/pages/WorkspaceActivityPage';
 import { WorkspaceMembersPage } from '@/pages/WorkspaceMembersPage';
 import { WorkspaceOverviewPage } from '@/pages/WorkspaceOverviewPage';
 import { WorkspaceSettingsPage } from '@/pages/WorkspaceSettingsPage';
@@ -44,6 +49,26 @@ export function App() {
                   <Route
                     path="/workspaces/:workspaceId/documents/:documentId"
                     element={<DocumentEditorPage />}
+                  />
+                  <Route
+                    path="/workspaces/:workspaceId/boards"
+                    element={<BoardsListPage />}
+                  />
+                  <Route
+                    path="/workspaces/:workspaceId/boards/:boardId"
+                    element={<BoardDetailPage />}
+                  />
+                  <Route
+                    path="/workspaces/:workspaceId/my-tasks"
+                    element={<MyTasksPage />}
+                  />
+                  <Route
+                    path="/workspaces/:workspaceId/notifications"
+                    element={<NotificationsPage />}
+                  />
+                  <Route
+                    path="/workspaces/:workspaceId/activity"
+                    element={<WorkspaceActivityPage />}
                   />
                 </Route>
               </Route>
