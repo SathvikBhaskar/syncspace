@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { CollaborationEventsService } from '../collaboration/collaboration-events.service';
-import { WorkspaceRole } from '../generated/prisma/client';
+import { NotificationType, WorkspaceRole } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateWorkspaceDto } from './dto/create-workspace.dto';
 import type { UpdateWorkspaceDto } from './dto/update-workspace.dto';
@@ -18,6 +19,7 @@ export class WorkspacesService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly collabEvents?: CollaborationEventsService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   async create(userId: string, dto: CreateWorkspaceDto) {
@@ -290,6 +292,18 @@ export class WorkspacesService {
         },
       });
 
+      const roleNotification = await this.notificationsService?.createInTransaction(tx, {
+        userId: updated.userId,
+        workspaceId,
+        actorId: actorUserId,
+        type: NotificationType.ROLE_CHANGED,
+        title: 'Workspace role updated',
+        message: `Your role was changed from ${target.role} to ${newRole}`,
+        entityType: 'workspace',
+        entityId: workspaceId,
+        metadata: { previousRole: target.role, newRole },
+      });
+
       const updatedMember = {
         id: updated.id,
         workspaceId: updated.workspaceId,
@@ -298,14 +312,15 @@ export class WorkspacesService {
         joinedAt: updated.joinedAt,
         user: updated.user,
       };
-      return updatedMember;
-    }).then((result) => {
+      return { updatedMember, roleNotification };
+    }).then(({ updatedMember, roleNotification }) => {
       this.collabEvents?.emitMemberRoleUpdated({
         workspaceId,
-        userId: result.userId,
-        role: result.role,
+        userId: updatedMember.userId,
+        role: updatedMember.role,
       });
-      return result;
+      this.notificationsService?.emitCommitted([roleNotification]);
+      return updatedMember;
     });
   }
 

@@ -10,6 +10,7 @@ import { validateEnv } from './config/env.validation';
 import { DocumentsModule } from './documents/documents.module';
 import { HealthModule } from './health/health.module';
 import { InvitationsModule } from './invitations/invitations.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { UsersModule } from './users/users.module';
@@ -34,6 +35,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     RedisModule,
     CollaborationEventsModule,
     ActivityModule,
+    NotificationsModule,
     HealthModule,
     AuthModule,
     UsersModule,
