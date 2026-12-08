@@ -82,10 +82,14 @@ cd ..
 node scripts/run-e2e.mjs
 ```
 
-## Phase 1 Benchmark Command
+## Benchmark Commands
 
 ```bash
+# Phase 1 HTTP & RBAC latency baseline
 node scripts/benchmark-phase1.mjs
+
+# Phase 2 Socket.IO / Yjs collaboration & convergence benchmark (2–50 concurrent editors)
+node scripts/benchmark-phase2.mjs
 ```
 
 ## CI/CD

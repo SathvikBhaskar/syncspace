@@ -42,6 +42,7 @@ Trades raw `y-websocket` plug-and-play simplicity for deep integration with Nest
 
 - Custom Yjs Socket.IO provider wrapper on the frontend (`YjsSocketProvider`) must cleanly handle initial sync, incremental updates, awareness cleanup on unmount/disconnect, and reconnect resync.
 - Every `doc:update` event checks that the authenticated socket still holds `EDITOR`+ role in the document's workspace.
+- See [ADR-006](ADR-006-websocket-sync-protocol.md) through [ADR-010](ADR-010-version-restoration-semantics.md) for the exact Phase 2 `/collaboration` event contract (`document:join`, `document:sync-response`, `document:update`, `presence:update`), durability, compaction, and generation-isolation specifications.
 
 ## Conditions Under Which This Decision Should Be Reconsidered
 

@@ -36,19 +36,19 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 | ID | Task | Dependencies | Status | Start | Complete | Acceptance Criteria |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| P2-01 | Document management and hierarchy (CRUD, tree, move, archive/restore) | P1-06 | IN PROGRESS | 2026-12-08 | — | Workspace-scoped document CRUD & tree APIs; same-workspace parent validation; cycle prevention; RBAC enforced; automated tests pass. |
-| P2-02 | Rich text editor (Tiptap v3 integration) | P2-01 | PLANNED | — | — | Tiptap renders headings, formatting, lists, task lists, code blocks, links, undo/redo, read-only mode, safe link handling. |
-| P2-03 | Yjs CRDT integration | P2-01 | PLANNED | — | — | Unique `Y.Doc` per active session, binary updates, state vector sync, deterministic convergence without HTML replacement. |
-| P2-04 | Authenticated WebSocket gateway (Socket.IO) | P1-05, P2-01 | PLANNED | — | — | JWT auth on handshake, allowed-origin check, room authz, message size limits, rate limits, documented event contract. |
-| P2-05 | Real-time document synchronization engine | P2-03, P2-04 | PLANNED | — | — | Single-flight room initialization, bounded queues, update validation & broadcast, clean lifecycle & teardown. |
-| P2-06 | Live cursors and user presence | P2-04, P2-05 | PLANNED | — | — | Yjs Awareness cursors/selections bound to authenticated identity; Redis ephemeral presence with TTL & disconnect cleanup. |
-| P2-07 | Persistent collaborative document storage | P2-05 | PLANNED | — | — | Binary updates persisted in PostgreSQL `document_updates`; ack only after DB commit; safe snapshot compaction without data loss. |
-| P2-08 | Reconnection and network interruption handling | P2-05, P2-07 | PLANNED | — | — | Automatic reconnect with JWT refresh, state-vector resync, buffered offline-tab edits gated by live authz, explicit status indicators. |
-| P2-09 | Document snapshots and version history | P2-07 | PLANNED | — | — | Named & automatic snapshots (`document_versions`), preview, and generation-safe restoration without corrupting active clients. |
-| P2-10 | Document-level authorization | P2-04, P2-05, P2-09 | PLANNED | — | — | Consistent backend RBAC across REST & WS; `VIEWER` blocked; live role downgrade & member removal enforced on active sockets. |
-| P2-11 | Frontend workspace integration & polish | P2-01..P2-10 | PLANNED | — | — | Nested document tree in sidebar, breadcrumbs, editor toolbar, collaborator avatars, cursors, sync status, version history drawer. |
-| P2-12 | Concurrency, CRDT & security regression testing | P2-11 | PLANNED | — | — | Unit, CRDT convergence, live Postgres/Redis + Socket.IO integration, security regression, and multi-browser Playwright E2E tests pass. |
-| P2-13 | Phase 2 performance benchmarking & acceptance gate | P2-12 | PLANNED | — | — | Reproducible collaboration benchmarks recorded in `BENCHMARKS.md`; docs/ADRs synced; `PHASE_2_ACCEPTANCE_REPORT.md` produced. |
+| P2-01 | Document management and hierarchy (CRUD, tree, move, archive/restore) | P1-06 | VERIFIED | 2026-12-08 | 2026-12-08 | Workspace-scoped document CRUD & tree APIs; same-workspace parent validation; cycle prevention; RBAC enforced; `documents.service.spec.ts` & integration/E2E pass. |
+| P2-02 | Rich text editor (Tiptap v3 integration) | P2-01 | VERIFIED | 2026-12-08 | 2026-12-08 | Tiptap v3.35.2 renders headings, formatting, lists, task lists, code blocks, links, undo/redo, read-only mode, safe URL scheme sanitization (`frontend/src/lib/url.ts`). |
+| P2-03 | Yjs CRDT integration | P2-01 | VERIFIED | 2026-12-08 | 2026-12-08 | Unique `Y.Doc` per active session, binary `Uint8Array` state-vector diff sync, deterministic convergence verified in `crdt-convergence.spec.ts`, integration & multi-browser E2E. |
+| P2-04 | Authenticated WebSocket gateway (Socket.IO) | P1-05, P2-01 | VERIFIED | 2026-12-08 | 2026-12-08 | JWT handshake auth in `/collaboration` namespace middleware (`ISS-004`), allowed-origin check, room authz, 256 KB/8 KB size bounds, 60/s & 30/s rate limits. |
+| P2-05 | Real-time document synchronization engine | P2-03, P2-04 | VERIFIED | 2026-12-08 | 2026-12-08 | `DocumentRoomManager` single-flight room initialization, bounded 200-item persist queue, malformed/stale checks, duplicate diff filter, idle eviction (`unit` & `integration`). |
+| P2-06 | Live cursors and user presence | P2-04, P2-05 | VERIFIED | 2026-12-08 | 2026-12-08 | Yjs Awareness cursors/selections (`@tiptap/extension-collaboration-caret`) bound to authenticated identity; Redis 90s TTL presence + disconnect/revocation cleanup. |
+| P2-07 | Persistent collaborative document storage | P2-05 | VERIFIED | 2026-12-08 | 2026-12-08 | Binary updates persisted in PostgreSQL `document_updates`; ack strictly after DB commit (`PERSISTENCE_FAILED` tested); snapshot compaction at 50 updates (`id <= maxId`). |
+| P2-08 | Reconnection and network interruption handling | P2-05, P2-07 | VERIFIED | 2026-12-08 | 2026-12-08 | Auto-reconnect with JWT refresh (`connect_error` / online recovery), state-vector resync, offline-buffered `Y.Doc` edits (`ISS-005`, `ISS-006`) pushed only if still authorized. |
+| P2-09 | Document snapshots and version history | P2-07 | VERIFIED | 2026-12-08 | 2026-12-08 | Named & auto-backup snapshots (`document_versions`), content preview, generation-bumped restoration (`generation + 1`) broadcast to active editors cleanly. |
+| P2-10 | Document-level authorization | P2-04, P2-05, P2-09 | VERIFIED | 2026-12-08 | 2026-12-08 | Backend RBAC enforced across REST & WS; `VIEWER` edits rejected (`FORBIDDEN`); live role downgrade (`EDITOR -> VIEWER`), removal & delete enforced on active sockets. |
+| P2-11 | Frontend workspace integration & polish | P2-01..P2-10 | VERIFIED | 2026-12-08 | 2026-12-08 | Collapsible nested `DocumentTree`, breadcrumbs, formatting toolbar, collaborator avatars/cursors, connection/save status badges, and `VersionHistoryDrawer`. |
+| P2-12 | Concurrency, CRDT & security regression testing | P2-11 | VERIFIED | 2026-12-08 | 2026-12-08 | Jest unit (`10` suites, `37` tests), live Postgres/Redis+Socket.IO integration (`5` suites, `17` tests), backend e2e (`1/1`), Playwright multi-user E2E (`5/5` twice cleanly). |
+| P2-13 | Phase 2 performance benchmarking & acceptance gate | P2-12 | VERIFIED | 2026-12-08 | 2026-12-08 | `benchmark-phase2.mjs` measured 2–50 concurrent editors in `BENCHMARKS.md`; docs/ADRs (`ADR-006`–`ADR-010`) synced; `PHASE_2_ACCEPTANCE_REPORT.md` delivered. |
 
 ---
 
@@ -77,6 +77,6 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 ## Pending Work & Known Blockers
 
-- **Phase 1 Complete:** All Phase 1 tasks (`P1-01` through `P1-06`) are `VERIFIED` and summarized in `PHASE_1_ACCEPTANCE_REPORT.md`.
+- **Phase 1 & Phase 2 Complete:** All Phase 1 (`P1-01`–`P1-06`) and Phase 2 (`P2-01`–`P2-13`) tasks are `VERIFIED` and documented in `PHASE_1_ACCEPTANCE_REPORT.md` and `PHASE_2_ACCEPTANCE_REPORT.md`.
 - **Host Port Mapping Note:** Docker Redis binds to host port `6380` (`6380:6379`) and NestJS binds to `PORT=3001` so existing unrelated processes on host ports `6379` and `3000` remain undisturbed.
-- **Next Planned Action:** Await project owner authorization to begin Phase 2 (`P2-01`: Document CRUD & workspace document tree API + UI).
+- **Next Planned Action:** Await project owner authorization to begin Phase 3 (`P3-01`: Kanban task board, comments/`@mentions`, notifications, global search). Note: `P3-02` (document version history & safe restoration) was brought forward and completed as part of Phase 2 (`P2-09`).

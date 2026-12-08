@@ -84,6 +84,55 @@ All `:workspaceId` routes use `WorkspaceMemberGuard`, which validates UUID forma
 
 ---
 
-## Planned WebSocket Events (Phase 2–3)
+## Documents & Version History (`/api/v1/...`)
 
-Real-time Socket.IO gateway events (`doc:join`, `doc:leave`, `doc:sync-state`, `doc:update`, `doc:awareness`, `presence:update`) will be implemented in Phase 2.
+All document routes require `JwtAuthGuard`. Workspace-scoped routes enforce `WorkspaceMemberGuard` and `WorkspacePermissionsGuard`; document-scoped routes resolve workspace membership and permissions via `DocumentsService`.
+
+| Method | Path | Required Permission | Request Body / Notes | Status Codes |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/workspaces/:workspaceId/documents` | `CONTENT_WRITE` | `{ title (1..160), parentId? }` — validates same-workspace parent | `201` `Document`, `400`, `403`, `404` |
+| `GET` | `/workspaces/:workspaceId/documents` | `WORKSPACE_READ` | Query `?includeArchived=true\|false` | `200` `Document[]`, `403` |
+| `GET` | `/workspaces/:workspaceId/documents/tree` | `WORKSPACE_READ` | Query `?includeArchived=true\|false`; hierarchical tree | `200` `DocumentTreeNode[]`, `403` |
+| `GET` | `/documents/:documentId` | `WORKSPACE_READ` | Includes caller `myRole` and metadata (excludes raw `yjsState`) | `200` `Document`, `400`, `403`, `404` |
+| `PATCH` | `/documents/:documentId` | `CONTENT_WRITE` | `{ title }` | `200` `Document`, `400`, `403`, `404` |
+| `POST` | `/documents/:documentId/move` | `CONTENT_WRITE` | `{ parentId: UUID \| null }` — prevents self/descendant cycles | `200` `Document`, `400`, `403`, `404` |
+| `POST` | `/documents/:documentId/archive` | `CONTENT_WRITE` | Sets `isArchived = true` and `archivedAt` timestamp | `200` `Document`, `403`, `404` |
+| `POST` | `/documents/:documentId/restore` | `CONTENT_WRITE` | Restores archived document (unlinks parent if parent archived) | `200` `Document`, `403`, `404` |
+| `DELETE` | `/documents/:documentId` | `DOCUMENTS_DELETE` (`OWNER`, `ADMIN`) | Permanently deletes document & children; notifies active sockets | `200` `{ deleted: true, id }`, `403`, `404` |
+| `POST` | `/documents/:documentId/versions` | `CONTENT_WRITE` | `{ label? (<=120) }` — saves compacted Yjs snapshot as next `versionNumber` | `201` `DocumentVersion`, `400`, `403`, `404` |
+| `GET` | `/documents/:documentId/versions` | `WORKSPACE_READ` | Lists version history ordered descending by `versionNumber` | `200` `DocumentVersion[]`, `403`, `404` |
+| `GET` | `/documents/:documentId/versions/:versionId` | `WORKSPACE_READ` | Version metadata + `plainText` preview | `200` `DocumentVersionDetail`, `403`, `404` |
+| `POST` | `/documents/:documentId/versions/:versionId/restore` | `CONTENT_WRITE` | Auto-snapshots current state, restores `yjsState`, increments `generation`, broadcasts `document:restored` | `200` `{ restoredFromVersionNumber, generation, ... }`, `403`, `404` |
+
+---
+
+## Real-Time Collaboration WebSocket (`/collaboration` Socket.IO Namespace)
+
+- **URL:** `ws://localhost:3001/collaboration` (HTTP origin validated against `CORS_ORIGIN`).
+- **Handshake Auth:** `auth: { token: "<accessJwt>" }` or `Authorization: Bearer <accessJwt>` header checked in `afterInit` `server.use(...)` middleware (`ORIGIN_FORBIDDEN` / `AUTH_REQUIRED` errors disconnect before `connect`).
+
+### Client -> Server Events
+
+| Event | Payload | Authorization / Validation |
+| :--- | :--- | :--- |
+| `document:join` | `{ documentId: UUID, stateVector?: Uint8Array, yjsClientId?: number }` | Live `WorkspaceMember` check; loads/joins room & upserts Redis presence |
+| `document:leave` | `{ documentId: UUID }` | Leaves Socket.IO room, cleans Redis presence, broadcasts `presence:leave` |
+| `document:sync-request` | `{ documentId: UUID, stateVector?: Uint8Array }` | Must be joined; returns delta diff & current `generation` |
+| `document:update` | `{ documentId: UUID, update: Uint8Array (<=256 KB), clientUpdateId?, generation? }` | Revalidates live PG role (`CONTENT_WRITE`); `<=60/s` rate limit; checks generation match before persisting to PG |
+| `presence:update` | `{ documentId: UUID, yjsClientId?: number, awarenessUpdate?: Uint8Array (<=8 KB) }` | Must be joined; `<=30/s` rate limit; refreshes Redis 90s TTL & relays awareness |
+
+### Server -> Client Events
+
+| Event | Payload | Purpose |
+| :--- | :--- | :--- |
+| `document:sync-response` | `{ documentId, generation, role, isArchived, update, stateVector }` | Initial join/resync Yjs state diff and active generation |
+| `document:update` | `{ documentId, generation, update, authorId }` | Broadcasts committed peer CRDT update to room excluding sender |
+| `document:update-ack` | `{ documentId, clientUpdateId, updateId, generation, duplicate, persisted: true }` | Confirms durable PostgreSQL commit for sender's `clientUpdateId` |
+| `document:restored` | `{ documentId, generation, restoredFromVersionNumber, stateUpdate }` | Signals active editors to swap to a fresh `Y.Doc` at the restored generation |
+| `document:role-updated` | `{ documentId, workspaceId, role }` | Live notification when workspace member role changes (`EDITOR -> VIEWER` etc.) |
+| `document:access-revoked` | `{ documentId, reason }` | Sent when membership is revoked or live role check finds removal; socket leaves room |
+| `document:deleted` | `{ documentId, message }` | Sent before closing active sockets when document is permanently deleted |
+| `presence:state` | `{ documentId, collaborators }` | Broadcasts current active room collaborators list |
+| `presence:update` | `{ documentId, socketId, userId, name, avatarColor, role, yjsClientId?, awarenessUpdate? }` | Broadcasts collaborator cursor/awareness frame |
+| `presence:leave` | `{ documentId, socketId, userId }` | Signals collaborator departure |
+| `document:error` | `{ code, message, documentId?, clientUpdateId?, currentGeneration? }` | Error codes: `ORIGIN_FORBIDDEN`, `AUTH_REQUIRED`, `AUTH_EXPIRED`, `FORBIDDEN`, `INVALID_PAYLOAD`, `NOT_IN_ROOM`, `PAYLOAD_TOO_LARGE`, `MALFORMED_UPDATE`, `STALE_GENERATION`, `QUEUE_FULL`, `PERSISTENCE_FAILED`, `RATE_LIMITED`, `JOIN_FAILED` |

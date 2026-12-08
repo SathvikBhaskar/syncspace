@@ -2,7 +2,7 @@
 
 > **Engine:** PostgreSQL 16  
 > **ORM:** Prisma  
-> **Status:** Initial Schema Design (`P1-02`) — synchronized with `backend/prisma/schema.prisma`.
+> **Status:** Synchronized with `backend/prisma/schema.prisma` (Migrations `20261208164018_init` and `20261208170449_add_document_generation_and_archived_at`).
 
 ---
 
@@ -74,7 +74,7 @@ erDiagram
 ### `documents`
 - **PK:** `id` (`UUID`)
 - **FK:** `workspaceId -> workspaces.id` (`ON DELETE CASCADE`), `createdById -> users.id` (`ON DELETE SET NULL`), `updatedById -> users.id` (`ON DELETE SET NULL`), `parentId -> documents.id` (`ON DELETE SET NULL`)
-- **Columns:** `title`, `yjsState` (`Bytes` / `BYTEA` compacted CRDT snapshot), `plainText` (`TEXT`, extracted for search), `isArchived` (`Boolean`), `createdAt`, `updatedAt`
+- **Columns:** `title`, `yjsState` (`Bytes` / `BYTEA` compacted CRDT snapshot), `plainText` (`TEXT`, extracted via `Y.XmlText.toDelta()`), `generation` (`Int`, default `1`, monotonically incremented on version restoration to isolate CRDT epochs), `isArchived` (`Boolean`), `archivedAt` (`DateTime?`), `createdAt`, `updatedAt`
 - **Indexes:** `(workspaceId, isArchived, updatedAt)`, `(parentId)`
 
 ### `document_updates`
@@ -127,9 +127,10 @@ erDiagram
 - **Workspace Creation:** Creates `Workspace`, `WorkspaceMember (OWNER)`, and starter `Board` + default columns atomically.
 - **Invitation Acceptance:** Verifies token/expiry/email match, sets invitation `ACCEPTED`, and creates `WorkspaceMember` atomically.
 - **Kanban Card Reorder:** Shifts sibling task `position` values and updates moved task `columnId` + `position` inside a transaction.
-- **Yjs Update Compaction:** Reads pending `document_updates`, merges with `documents.yjsState`, updates `documents.yjsState`, and deletes compacted rows up to `maxId` atomically.
+- **Yjs Update Compaction:** Triggered at `50` uncompacted rows (`COMPACTION_UPDATE_THRESHOLD`); reads pending `document_updates` up to `maxId`, merges into `documents.yjsState` + `plainText`, and deletes only `id <= maxId` inside `prisma.$transaction`.
+- **Document Version Snapshot & Restoration:** Restoring a version creates an automatic pre-restore backup snapshot in `document_versions`, replaces `documents.yjsState` + `plainText`, clears stale `document_updates`, and atomically increments `documents.generation` inside `prisma.$transaction`.
 
 ## 5. Migration & Backup Strategy
 
-- All schema evolution uses versioned Prisma SQL migrations (`npx prisma migrate dev` in dev, `npx prisma migrate deploy` in CI/Docker).
+- All schema evolution uses versioned Prisma SQL migrations (`20261208164018_init`, `20261208170449_add_document_generation_and_archived_at`) via `npx prisma migrate dev` in dev and `npx prisma migrate deploy` in test/CI/Docker.
 - Local backups can be taken via `pg_dump` inside the PostgreSQL Docker container (`pg_dump -U syncspace syncspace_dev > backup.sql`, never committed to Git).

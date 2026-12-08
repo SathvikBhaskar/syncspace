@@ -8,12 +8,12 @@ A feature is marked complete (`VERIFIED`) only when frontend, backend, database,
 | F-02 | Multi-tenant workspace management | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-03 | Team invitations (email-bound hashed tokens, copyable links, accept/revoke) | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-04 | Role-based access control (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`) | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
-| F-05 | Rich text document editor (Tiptap) | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
-| F-06 | Simultaneous document editing (Yjs CRDT + WS) | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
-| F-07 | Live user cursors (Awareness) | Essential | PLANNED | PLANNED | N/A | PLANNED | PLANNED | PLANNED | PLANNED |
-| F-08 | Online user presence (Redis) | Essential | PLANNED | PLANNED | N/A | PLANNED | PLANNED | PLANNED | PLANNED |
+| F-05 | Rich text document editor (Tiptap) | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
+| F-06 | Simultaneous document editing (Yjs CRDT + WS) | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
+| F-07 | Live user cursors (Awareness) | Essential | VERIFIED | VERIFIED | N/A | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
+| F-08 | Online user presence (Redis) | Essential | VERIFIED | VERIFIED | N/A | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-09 | Kanban task board (boards, columns, tasks) | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
-| F-10 | Document version history & restoration | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
+| F-10 | Document version history & restoration | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-11 | Document/task comments & `@mentions` | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
 | F-12 | Real-time & persisted notifications | Essential | PLANNED | PLANNED | VERIFIED (schema) | PLANNED | PLANNED | PLANNED | PLANNED |
 | F-13 | Global workspace search | Secondary | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED | PLANNED |

@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file using [Semantic Versioning](https://semver.org/).
 
+## [0.2.0-phase2] — 2026-12-08
+
+### Added
+- Prisma migration `20261208170449_add_document_generation_and_archived_at` adding `generation` epoch tracking and `archivedAt` timestamps to `documents`.
+- NestJS `DocumentsModule` (`/api/v1/workspaces/:workspaceId/documents*`, `/api/v1/documents/*`) supporting workspace-scoped CRUD, nested hierarchy trees, cycle-preventing document moves, archive/restore, permanent deletion, and RBAC enforcement.
+- NestJS `CollaborationModule` (`/collaboration` Socket.IO namespace): `CollaborationGateway`, `CollaborationAuthService`, `CollaborationEventsService`, `DocumentRoomManager`, `DocumentPersistenceService`, and Redis-backed `PresenceService` (`90 s` TTL hashes).
+- Document Version History & Restoration API (`/api/v1/documents/:id/versions*`) with named/manual snapshots, auto pre-restore backups, transactional `generation + 1` isolation, and live `document:restored` broadcast.
+- Frontend collaborative editing stack (`Tiptap v3`, `Yjs`, `socket.io-client`): `YjsSocketProvider`, nested `DocumentTree` sidebar, breadcrumbs, `EditorToolbar` (with safe link URL sanitization), `CollaborativeEditor` with `CollaborationCaret`, collaborator avatar badges, connection/save status pills, and `VersionHistoryDrawer`.
+- Unit tests (`documents.service.spec.ts`, `crdt-convergence.spec.ts`, `document-room.manager.spec.ts`, `presence.service.spec.ts`), live Postgres/Redis + Socket.IO integration & security tests (`concurrency.integration.spec.ts`, `documents-collaboration.integration.spec.ts`), multi-user Playwright E2E suite (`frontend/e2e/phase2-collaboration.spec.ts`), ADRs (`ADR-006`–`ADR-010`), and Phase 2 benchmark suite (`scripts/benchmark-phase2.mjs`).
+
+### Changed
+- Extracted `useAuth`, `useTheme`, and `useToast` into `frontend/src/hooks/*` and `frontend/src/context/contexts.ts` to eliminate all 7 Phase 1 `oxlint` warnings (now 0 warnings, 0 errors).
+
+### Fixed
+- `ISS-003`: Fixed concurrent workspace ownership transfer race under `READ COMMITTED` using an atomic conditional `updateMany` check inside `prisma.$transaction`.
+- `ISS-004`: Moved Socket.IO authentication into `CollaborationGateway.afterInit` `server.use(...)` middleware so clients cannot emit `document:join` before authentication finishes.
+- `ISS-005`: Disconnected Socket.IO explicitly on browser `offline` and resynchronized `connected` status on `online` recovery.
+- `ISS-006`: Tracked pre-connect/offline edits with `hasLocalUnsyncedEdits` instead of orphaned `pendingAckIds` UUIDs so `SaveStatus` settles cleanly at `Saved`.
+- `ISS-007`: Drained child `stdio` pipes asynchronously and removed `spawnSync` blocking in `scripts/run-e2e.mjs` (plus `stdio: 'ignore'` in `scripts/benchmark-phase2.mjs` and `forceNew: true` in `YjsSocketProvider`), eliminating Windows pipe-buffer event-loop stalls during multi-test E2E runs.
+
 ## [0.1.0-phase1] — 2026-12-08
 
 ### Added

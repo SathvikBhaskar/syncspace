@@ -90,3 +90,106 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Regression Tests Added:** `backend/test/concurrency.integration.spec.ts` ("preserves single OWNER invariant under concurrent transfer-ownership requests").
 - **Current Resolution Status:** RESOLVED
 - **Lessons Learned:** Under PostgreSQL `READ COMMITTED`, enforce state transitions with atomic conditional `UPDATE ... WHERE expected_state` predicates (checking affected row count) rather than `SELECT` + `UPDATE`.
+
+---
+
+## ISS-004 — Async Socket.IO `handleConnection` Race Condition Emitted `connect` Before Auth Completed
+
+- **Issue ID:** ISS-004
+- **Related Task ID:** P2-04 / P2-12
+- **Date Identified:** 2026-12-08
+- **Expected Behavior:** An authenticated client that connects and immediately emits `document:join` receives `document:sync-response` (or `FORBIDDEN` if unauthorized for that workspace).
+- **Actual Behavior:** Live integration suite `documents-collaboration.integration.spec.ts` caught `AUTH_REQUIRED` and `document:sync-response` timeouts when clients emitted `document:join` immediately upon `connect`.
+- **Error Messages / Sanitized Logs:**
+  ```
+  Expected: "FORBIDDEN"
+  Received: "AUTH_REQUIRED"
+  Timed out waiting for socket event "document:sync-response"
+  ```
+- **Steps to Reproduce:** Connect `socket.io-client` with valid JWT and emit `document:join` inside the `connect` callback while `handleConnection` awaits `prisma.user.findUnique`.
+- **Initial Hypotheses:** NestJS executes `async handleConnection` concurrently after Socket.IO already accepted the namespace connection and emitted `connect` to the client, causing `document:join` to arrive before `socketSessions.set(client.id, ...)` ran.
+- **Investigation Performed:** Reviewed `CollaborationGateway.handleConnection` and Socket.IO namespace handshake lifecycle (`OnGatewayInit` `server.use` middleware).
+- **Root Cause:** Authentication ran in `async handleConnection` rather than Socket.IO namespace middleware (`server.use`), so `connect` fired before session registration finished.
+- **Alternative Solutions Considered:**
+  1. Queueing early events until `handleConnection` resolves (fragile and error-prone).
+  2. Authenticating inside Socket.IO `server.use(...)` middleware in `afterInit` so `next()` is called only after JWT + PostgreSQL user verification completes.
+- **Fix Implemented:** Moved origin and JWT authentication into `afterInit(server: Namespace)` `server.use(...)` middleware, attaching verified session to `socket.data`, and registering `socketSessions` synchronously in `handleConnection`. Updated `YjsSocketProvider` to also handle `connect_error` token refresh.
+- **Verification Results:** Pending re-run of `documents-collaboration.integration.spec.ts`.
+- **Regression Tests Added:** `backend/test/documents-collaboration.integration.spec.ts` connects and emits `document:join` immediately on `connect`.
+- **Current Resolution Status:** RESOLVED (verified on re-run after fixing plain-text trailing space check)
+
+---
+
+## ISS-005 — Browser `offline`/`online` Events Left WebSocket Connected or Status Stuck `Offline`
+
+- **Issue ID:** ISS-005
+- **Related Task ID:** P2-08 / P2-12
+- **Date Identified:** 2026-12-08
+- **Expected Behavior:** When browser goes offline (`navigator.onLine = false`), WebSocket closes cleanly so offline edits queue locally in `Y.Doc`; when browser comes back online, socket reconnects, resyncs via state vectors, and transitions status badge back to `Connected`.
+- **Actual Behavior:** Playwright `context.setOffline(true)` fired `window`'s `offline` event (`connectionStatus = 'offline'`) without disconnecting the localhost Socket.IO connection; on `setOffline(false)`, `handleOnline` saw `socket.connected === true` and skipped updating `connectionStatus`, leaving the badge stuck at `Offline`.
+- **Error Messages / Sanitized Logs:**
+  ```
+  Error: expect(locator).toBeVisible() failed — Locator: getByText('Connected')
+  Snapshot showed: "Offline Saved EDITOR" while edits had already converged.
+  ```
+- **Steps to Reproduce:** Open collaborative editor in Playwright, call `contextB.setOffline(true)`, edit in both tabs, call `contextB.setOffline(false)`, observe status badge.
+- **Initial Hypotheses:** `handleOffline` updated UI status without closing the active Socket.IO transport, and `handleOnline` only updated status inside `if (!this.socket.connected)`.
+- **Investigation Performed:** Inspected Playwright `error-context.md` accessibility snapshot and `YjsSocketProvider` `handleOnline`/`handleOffline` handlers.
+- **Root Cause:** `handleOffline` did not disconnect the transport and `handleOnline` did not restore `'connected'` state when the socket remained open.
+- **Alternative Solutions Considered:** Disconnecting Socket.IO explicitly in `handleOffline` and reconnecting with `document:join` state-vector sync in `handleOnline`.
+- **Fix Implemented:** Updated `handleOffline` to call `this.socket?.disconnect()` (truly queueing edits locally in `Y.Doc`) and `handleOnline` to reconnect via `this.socket.connect()` (or `reconnectWithFreshToken()` if access token is missing) and restore `'connected'` state upon `document:sync-response`.
+- **Verification Results:** Playwright Test 4 (`recovers edits across temporary client disconnect and enforces live role downgrade to VIEWER`) passed in 4.6 s against live servers.
+- **Regression Tests Added:** `frontend/e2e/phase2-collaboration.spec.ts` ("recovers edits across temporary client disconnect and enforces live role downgrade to VIEWER").
+- **Current Resolution Status:** RESOLVED
+
+---
+
+## ISS-006 — Orphaned Unsent `clientUpdateId` in `pendingAckIds` Kept Save Status Stuck at `Saving...`
+
+- **Issue ID:** ISS-006
+- **Related Task ID:** P2-08 / P2-12
+- **Date Identified:** 2026-12-08
+- **Expected Behavior:** Once all active edits are durably acknowledged by the server, the save indicator transitions cleanly from `Saving...` to `Saved`.
+- **Actual Behavior:** When Tiptap initialized its empty paragraph in `Y.Doc` before the initial WebSocket handshake finished, `doc.on('update')` added an unsent `clientUpdateId` to `pendingAckIds`; on `document:sync-response`, the diff was sent under a new `clientUpdateId`, stranding the original ID in `pendingAckIds` forever.
+- **Error Messages / Sanitized Logs:**
+  ```
+  Error: expect(locator).toBeVisible() failed — Locator: getByText('Saved')
+  Snapshot showed: "Connected Saving... OWNER"
+  ```
+- **Steps to Reproduce:** Open newly created document where Tiptap mounts before `document:join` completes, type text, observe `Saving...` badge never returning to `Saved`.
+- **Initial Hypotheses:** Pre-connect `Y.Doc` updates inserted an ID into `pendingAckIds` that was never transmitted to the server.
+- **Investigation Performed:** Inspected `YjsSocketProvider.ts` `doc.on('update')` and `document:sync-response` handlers.
+- **Root Cause:** `pendingAckIds` tracked unsent offline/pre-connect updates with one-off UUIDs instead of only tracking actually emitted `document:update` messages.
+- **Alternative Solutions Considered:** Tracking offline/pre-connect changes via a boolean `hasLocalUnsyncedEdits` flag and adding to `pendingAckIds` only when `socket.emit('document:update', ...)` actually fires.
+- **Fix Implemented:** Moved `clientUpdateId` generation and `pendingAckIds.add(...)` strictly inside `if (this.socket?.connected)`, tracked pre-connect/offline edits with `hasLocalUnsyncedEdits`, and cleared in-flight `pendingAckIds` into `hasLocalUnsyncedEdits` on disconnect.
+- **Verification Results:** Consecutive Playwright E2E runs via `node scripts/run-e2e.mjs` passed 5/5 tests in 23.7s and 21.4s with `Saved` transitions completing reliably.
+- **Regression Tests Added:** `frontend/e2e/phase2-collaboration.spec.ts` ("saves named version snapshot and synchronizes version restoration across active editors").
+- **Current Resolution Status:** RESOLVED
+
+---
+
+## ISS-007 — Undrained `stdio: 'pipe'` Child Process Buffer + `spawnSync` Deadlocked NestJS Backend in `run-e2e.mjs`
+
+- **Issue ID:** ISS-007
+- **Related Task ID:** P2-12
+- **Date Identified:** 2026-12-08
+- **Expected Behavior:** Running all 5 Playwright E2E specs sequentially via `node scripts/run-e2e.mjs` completes without intermittent HTTP or Socket.IO timeouts on Test 5.
+- **Actual Behavior:** Test 5 passed reliably when run alone (5.8s) or with live backend log draining (5/5 in 23.0s), yet intermittently hung for 5–10s under `node scripts/run-e2e.mjs` — stalling either `pageB`'s initial `Connecting` handshake (`documents?includeArchived=false` status `-1`, WebSocket `101` with no `document:sync-response`) or `pageA`'s `Saving...` -> `Saved` ack.
+- **Error Messages / Sanitized Logs:**
+  ```
+  Error: expect(locator).toBeVisible() failed — Locator: getByText('Connected') / getByText('Saved')
+  Trace 1-trace.network: GET .../documents?includeArchived=false -> status: -1
+  Trace 3-trace.trace / 1-trace.trace: zero Socket.IO console errors
+  ```
+- **Steps to Reproduce:** Execute `node scripts/run-e2e.mjs` on Windows, allowing NestJS HTTP request logs from Tests 1–4 + Test 5 (~40–65 KB total) to accumulate in the undrained stdout pipe.
+- **Initial Hypotheses:** Initially suspected `socket.io-client` Manager multiplexing under React 19 `<StrictMode>` (`forceNew: true` was added in `YjsSocketProvider` as defensive hardening), until Playwright trace inspection plus an async log-draining test run revealed the backend only stalled when `run-e2e.mjs` ran `spawnSync('playwright', ...)` with an undrained `stdio: 'pipe'` child backend.
+- **Investigation Performed:** Inspected Playwright `.network` and `.trace` archives, isolated Test 5, ran all 5 tests with async pipe readers (5/5 passed), and examined `scripts/run-e2e.mjs` and `scripts/benchmark-phase2.mjs`.
+- **Root Cause:** `scripts/run-e2e.mjs` spawned both `backend` (`node dist/main.js`) and `frontend` (`npm run dev`) with `stdio: 'pipe'` without attaching stream readers, and then blocked the parent Node event loop via `spawnSync`. Once NestJS stdout HTTP logs filled the small Windows anonymous pipe buffer around Test 5, `process.stdout.write` blocked the NestJS backend event loop mid-request/mid-frame. (`scripts/benchmark-phase2.mjs` had the same latent `stdio: 'pipe'` pattern.)
+- **Alternative Solutions Considered:** Redirecting child stdio to temporary log files; using `stdio: 'ignore'` for Vite plus bounded in-memory `.on('data')` draining on `backend.stdout`/`backend.stderr` paired with async `spawn` for Playwright so the parent event loop continuously drains child pipes.
+- **Fix Implemented:**
+  1. Updated `syncspace/scripts/run-e2e.mjs` to drain `backend.stdout`/`backend.stderr` into a 100-line bounded tail buffer (printed only on failure), set Vite `frontend` to `stdio: 'ignore'`, and await async `spawn` instead of `spawnSync`.
+  2. Updated `syncspace/scripts/benchmark-phase2.mjs` from `stdio: 'pipe'` to `stdio: 'ignore'`.
+  3. Kept `forceNew: true` in `syncspace/frontend/src/lib/yjs-socket-provider.ts` to prevent Socket.IO `Manager` reuse across React 19 `<StrictMode>` double-mounts.
+- **Verification Results:** Two consecutive runs of `cd syncspace && node scripts/run-e2e.mjs` passed 5/5 tests cleanly (23.7s and 21.4s).
+- **Regression Tests Added:** `scripts/run-e2e.mjs` full 5-spec verification across consecutive runs.
+- **Current Resolution Status:** RESOLVED
