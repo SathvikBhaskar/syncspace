@@ -301,6 +301,7 @@ export function AppShell() {
     <div className="flex min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
       {/* Desktop sidebar */}
       <aside
+        aria-label="Workspace navigation sidebar"
         className={cn(
           'hidden border-r bg-[hsl(var(--card))] p-3 transition-all md:block shrink-0',
           sidebarCollapsed ? 'w-16' : 'w-64',
@@ -314,8 +315,12 @@ export function AppShell() {
         <div
           className="fixed inset-0 z-40 flex md:hidden bg-black/50"
           onClick={() => setMobileMenuOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setMobileMenuOpen(false);
+          }}
         >
           <aside
+            aria-label="Mobile workspace navigation"
             className="w-64 bg-[hsl(var(--card))] p-3 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >

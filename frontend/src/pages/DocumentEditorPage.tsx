@@ -338,8 +338,10 @@ export function DocumentEditorPage() {
             </div>
           )}
 
-          {renderConnectionBadge()}
-          {renderSaveBadge()}
+          <div aria-live="polite" className="flex items-center gap-2">
+            {renderConnectionBadge()}
+            {renderSaveBadge()}
+          </div>
           {effectiveRole && <RoleBadge role={effectiveRole} />}
 
           <Button

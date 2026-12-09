@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileText, Kanban, Search, SquareCheckBig, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { SearchResultItem } from '@/types/api';
 
@@ -17,8 +18,11 @@ export function CommandSearchModal({
   workspaceId,
 }: CommandSearchModalProps) {
   const navigate = useNavigate();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const requestSeqRef = useRef(0);
+
+  useFocusTrap(open, dialogRef, inputRef);
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
@@ -108,6 +112,8 @@ export function CommandSearchModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Global workspace search"
