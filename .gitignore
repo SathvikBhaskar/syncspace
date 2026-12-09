@@ -29,6 +29,7 @@ test-results/
 
 # Database dumps and local volumes
 *.sql
+!backend/prisma/migrations/**/migration.sql
 *.dump
 *.sqlite
 *.db

@@ -144,8 +144,38 @@
 
 ---
 
+## Phase 4 Pre-Optimization Reproduced Baselines (2026-12-09)
+
+> Baseline commit at start of Phase 4: `5d13d0b`. Original Phase 2 and Phase 3 measurements above are preserved untouched; below are same-session baseline reproductions before applying any Phase 4 optimizations.
+
+- **Timestamp:** `2026-12-09T06:18:54.428Z` (P2) & `2026-12-09T06:19:30.351Z` (P3)
+- **Host / Software:** `Windows_NT 10.0.26300 (x64)`, `AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`, PostgreSQL `16-alpine` (`syncspace_test`), Redis `7-alpine` (DB `1`), compiled `NODE_ENV=production` backend.
+
+### Reproduced Collaboration Baseline (`node scripts/benchmark-phase2.mjs`)
+
+| Editors | Total Edits | Errors / Unacked | Converged / Reload | Durable Ack p50 / p95 / p99 (ms) | Peer Broadcast p50 / p95 / p99 (ms) | RSS (MB) |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2** | 10 | 0 / 0 | Yes / Yes | 13.35 / 21.08 / 21.08 | 20.55 / 21.41 / 21.41 | — |
+| **5** | 25 | 0 / 0 | Yes / Yes | 64.12 / 97.51 / 101.98 | 68.27 / 98.32 / 102.87 | — |
+| **10** | 50 | 0 / 0 | Yes / Yes | 259.92 / 436.92 / 458.90 | 272.25 / 438.13 / 459.82 | — |
+| **25** | 50 | 0 / 0 | Yes / Yes | 376.18 / 700.19 / 730.66 | 378.65 / 702.48 / 732.77 | — |
+| **50** | 100 | 0 / 0 | Yes / Yes | 880.69 / 1587.15 / 1645.09 | 885.99 / 1605.07 / 1662.47 | 242.34 |
+
+### Reproduced Search & Task Concurrency Baseline (`node scripts/benchmark-phase3.mjs`)
+
+- **Task Move p50 / p95:** `31.19 ms` / `35.33 ms` (`0` position collisions across 10 concurrent distinct pairs; `10`/`10` `409 Conflict` under contention).
+- **Comment + `@mention` + Notification p50 / p95:** `29.20 ms` / `31.89 ms`.
+- **Post-Yjs-Edit Search Freshness:** `10 / 10` immediate hits (`46.80 ms` p50, `57.67 ms` p95).
+- **Search Scaling (`GET /workspaces/:id/search`):**
+  - `200` items (`100` tasks + `100` docs): `24.94 ms` p50 / `34.90 ms` p95
+  - `1,000` items (`500` tasks + `500` docs): `74.38 ms` p50 / `102.06 ms` p95
+  - `1,500` items (`1,000` tasks + `500` docs): `155.17 ms` p50 / `179.72 ms` p95 (RSS `338.34 MB`, CPU `16.53 s`)
+
+---
+
 ## Planned Future Benchmarks (Phase 4)
 
-- Phase 2 persistence queue optimization (micro-batching / group commits) vs Phase 2 50-editor baseline
-- Phase 3 search `EXPLAIN ANALYZE` optimization (rewriting trigram predicates to `%` + GIN-only branches)
-- Multi-instance Socket.IO Redis Streams adapter fan-out overhead
+- `P4-01`: Collaboration stage profiling (queue wait vs live auth lookup vs Yjs apply vs PG transaction vs compaction)
+- `P4-04`: Sequential vs durable micro-batching comparison (2–50 editors + sustained workloads)
+- `P4-07`: PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` legacy vs generated `tsvector` + staged trigram search comparison
+- `P4-08` / `P4-09`: Route-based frontend JS payload before/after profiling

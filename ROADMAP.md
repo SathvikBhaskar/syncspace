@@ -75,20 +75,42 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 ---
 
-## Phase 4 — Professional Polish & Quality Gate (Days 17–21)
+## Phase 4 — Performance Optimization, Reliability, Security & Container Verification
+
+> Note: Phase 4 expands the original `P4-01`–`P4-05` placeholders into `P4-01`–`P4-16`; final portfolio polish, remote GitHub CI execution, and `FINAL_REPORT.md` belong to Phase 5.
 
 | ID | Task | Dependencies | Status | Start | Complete | Acceptance Criteria |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| P4-01 | UI polish, dark/light themes, responsive & accessible flows | P3-04 | PLANNED | — | — | Consistent design tokens, loading/empty/error states, confirmation dialogs, keyboard navigation. |
-| P4-02 | Comprehensive unit, integration, security & Playwright E2E suite | P4-01 | PLANNED | — | — | Auth, authz escalation, workspace isolation, concurrent editing, reconnection, version restore, Kanban concurrency tests executed and logged in `TEST_REPORT.md`. |
-| P4-03 | Full-stack Docker Compose & GitHub Actions CI/CD pipeline | P4-02 | PLANNED | — | — | Clean build, lint, typecheck, test workflow in CI; fresh clone startup verified via Docker. |
-| P4-04 | Run genuine benchmarks & populate `BENCHMARKS.md` | P4-03 | PLANNED | — | — | Reproducible latency/throughput/memory benchmarks recorded with raw metrics and hardware/OS metadata. |
-| P4-05 | Final audit, documentation review, `INTERVIEW_PREPARATION.md`, `FINAL_REPORT.md` | P4-04 | PLANNED | — | — | Complete codebase audit, `npm audit`, README + architecture diagrams + demo instructions verified. |
+| P4-01 | Collaboration pipeline profiling | P3-14 | IN PROGRESS | 2026-12-09 | — | Instrument `DocumentRoomManager`, `DocumentPersistenceService`, and `CollaborationGateway`; record stage latency breakdown (queue, auth, Yjs, DB tx, compaction). |
+| P4-02 | Micro-batching & durable group commits | P4-01 | PLANNED | — | — | Bounded per-doc micro-batching (`COLLAB_PERSIST_MODE=batched\|sequential`), durable ack after commit, rollback safety on failure, live auth check, shutdown flush. |
+| P4-03 | Collaboration auth & restoration race tests | P4-02 | PLANNED | — | — | Unit & live integration tests covering queued downgrade/removal, expired JWT, session revocation, restore vs batch/compaction, DB failure, reconnect. |
+| P4-04 | Collaborative editing benchmark comparison | P4-03 | PLANNED | — | — | Parameter sweep + `sequential` vs `batched` (2–50 editors + sustained workloads), convergence & tx count metrics in `BENCHMARKS.md`. |
+| P4-05 | PostgreSQL search profiling (`EXPLAIN ANALYZE`) | P3-14 | PLANNED | — | — | `EXPLAIN (ANALYZE, BUFFERS)` query plans across 200, 1,000, 1,500, and 5,000 items identifying seq scans, `to_tsvector`, and `ts_headline` overhead. |
+| P4-06 | Search query optimization & correctness dataset | P4-05 | PLANNED | — | — | Stored generated `tsvector` + GIN indexes, staged FTS + conditional `pg_trgm` fallback, deferred `ts_headline`, 11-category correctness test + freshness preserved. |
+| P4-07 | Search benchmark comparison | P4-06 | PLANNED | — | — | Equivalent dataset comparison (`legacy` vs `optimized`) across 200–5,000 items measuring API p50/p95, PG buffers, index size, and update overhead. |
+| P4-08 | Frontend performance & route payload profiling | P3-14 | PLANNED | — | — | Playwright/Vite resource profiling on `/login`, dashboard, document editor, and Kanban routes (decoded/gzip JS, request counts, navigation timings). |
+| P4-09 | Frontend route-based code splitting | P4-08 | PLANNED | — | — | `React.lazy` routes + `ChunkErrorBoundary` + `CommandSearchModal` lazy load + Vite chunking isolating Tiptap/Yjs/dnd-kit/Socket.IO. |
+| P4-10 | Reliability & fault-recovery verification | P4-02, P4-06, P4-09 | PLANNED | — | — | Live integration + E2E tests for graceful shutdown flush, restart durability, degraded DB/Redis `/health`, rapid nav, and error recovery. |
+| P4-11 | Comprehensive security & dependency audit | P4-10 | PLANNED | — | — | Full 22-point code/config review, `npm audit` exposure triage (no `--force`), secret scan across tracked files & commits. |
+| P4-12 | Accessibility & functional UI polish | P4-09 | PLANNED | — | — | Modal focus trap & restoration, `aria-live` errors/toasts/status, `prefers-reduced-motion`, icon labels, keyboard nav & mobile layout checks. |
+| P4-13 | Production-like Docker deployment verification | P4-11, P4-12 | PLANNED | — | — | Multi-stage non-root backend & Nginx frontend Dockerfiles, isolated `docker-compose.prod.yml` (internal PG/Redis), live smoke verification. |
+| P4-14 | CI workflow & reproducibility review | P4-13 | PLANNED | — | — | Expanded `.github/workflows/ci.yml` (Playwright E2E + Docker build checks), Windows/Linux script portability, local command execution. |
+| P4-15 | Extended regression test suite & acceptance gate | P4-14 | PLANNED | — | — | All 80+ existing and new Phase 4 unit, integration, reliability, correctness, E2E suites pass repeatedly; `PERFORMANCE_REPORT.md` & `PHASE_4_ACCEPTANCE_REPORT.md` delivered. |
+| P4-16 | Horizontal scaling evaluation | P4-04 | PLANNED | — | — | Document single-instance Y.Doc boundary & distributed coordination requirements honestly in `ARCHITECTURE.md` & `TECHNICAL_DEBT.md`. |
+
+---
+
+## Phase 5 — UI Polish, GitHub Publication & Recruiter Presentation
+
+| ID | Task | Dependencies | Status | Start | Complete | Acceptance Criteria |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| P5-01 | Portfolio branding, README polish, remote CI & `FINAL_REPORT.md` | P4-15 | PLANNED | — | — | Recruiter-facing demo guide, authorized GitHub push & remote CI run, final project acceptance report (`FINAL_REPORT.md`). |
 
 ---
 
 ## Pending Work & Known Blockers
 
-- **Phase 1, Phase 2 & Phase 3 Complete:** All Phase 1 (`P1-01`–`P1-06`), Phase 2 (`P2-01`–`P2-13`), and Phase 3 (`P3-01`–`P3-14`) tasks are `VERIFIED` and documented in `PHASE_1_ACCEPTANCE_REPORT.md`, `PHASE_2_ACCEPTANCE_REPORT.md`, and `PHASE_3_ACCEPTANCE_REPORT.md`.
+- **Phase 1–3 Complete:** Phases 1–3 (`P1-01`–`P3-14`) verified at commit `5d13d0b`.
+- **Phase 4 Active:** Executing `P4-01`–`P4-16` performance optimization, reliability, security audit, and Docker verification.
 - **Host Port Mapping Note:** Docker Redis binds to host port `6380` (`6380:6379`) and NestJS binds to `PORT=3001` so existing unrelated processes on host ports `6379` and `3000` remain undisturbed (`TD-001`).
-- **Next Planned Action:** Await project owner authorization to begin **Phase 4 (`P4-01`–`P4-05` — UI/accessibility polish, collaboration persistence queue micro-batching & search query optimization (`TD-008`), frontend bundle code-splitting (`TD-007`), full-stack Docker Compose/CI verification, and `FINAL_REPORT.md`)**.
+- **Next Planned Action:** Complete `P4-01` collaboration pipeline profiling and implement `P4-02` bounded durable micro-batching.
