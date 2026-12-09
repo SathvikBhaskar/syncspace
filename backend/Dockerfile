@@ -1,5 +1,5 @@
 # Stage 1: Build TypeScript & generate Prisma 7 client
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -16,13 +16,13 @@ FROM builder AS migrator
 CMD ["npx", "prisma", "migrate", "deploy", "--config", "prisma7.config.ts"]
 
 # Stage 3: Production dependencies only
-FROM node:22-alpine AS deps-prod
+FROM node:26-alpine AS deps-prod
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # Stage 4: Hardened non-root runtime image
-FROM node:22-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
