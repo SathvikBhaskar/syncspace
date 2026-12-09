@@ -189,7 +189,7 @@ jobs:
           npm ci
           npx playwright install chromium --with-deps
 
-      - name: Execute full 10-test Playwright E2E suite
+      - name: Execute full 11-test Playwright E2E suite
         run: node scripts/run-e2e.mjs
 
       - name: Upload Playwright failure report on error
@@ -201,19 +201,68 @@ jobs:
           retention-days: 7
 
   docker-build:
-    name: Docker Compose & Multi-Stage Build Verification
+    name: Docker Compose & Multi-Stage Production Stack Verification
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate production Docker Compose syntax
-        run: docker compose -f docker-compose.prod.yml config --quiet
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
 
-      - name: Build backend migrator and runner images
+      - name: Install backend dependencies for smoke harness
+        working-directory: backend
+        run: npm ci
+
+      - name: Validate production and localhost override Docker Compose syntax
         run: |
-          docker build --target migrator -t syncspace-migrator:ci ./backend
-          docker build --target runner -t syncspace-backend:ci ./backend
+          docker compose -f docker-compose.prod.yml config --quiet
+          docker compose -f docker-compose.prod.yml -f docker-compose.prod.local.yml config --quiet
 
-      - name: Build frontend Nginx image
-        run: docker build --target runner -t syncspace-frontend:ci ./frontend
+      - name: Build and boot full production Docker Compose stack
+        run: docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml up -d --build
+
+      - name: Wait for Nginx/Backend health, verify migrator, network isolation, and non-root UIDs
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/api/v1/health | grep -q '"status":"ok"'; then
+              echo "Stack healthy at attempt $i"
+              break
+            fi
+            if [ "$i" -eq 60 ]; then
+              echo "Timed out waiting for stack health"
+              exit 1
+            fi
+            sleep 1
+          done
+
+          MIGRATOR_EXIT=$(docker inspect -f '{{.State.ExitCode}}' syncspace-ci-prod-migrator-1)
+          echo "Migrator exit code: $MIGRATOR_EXIT"
+          [ "$MIGRATOR_EXIT" = "0" ]
+
+          PG_PORTS=$(docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml port postgres 5432 2>&1 || true)
+          REDIS_PORTS=$(docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml port redis 6379 2>&1 || true)
+          echo "Postgres host ports: $PG_PORTS"
+          echo "Redis host ports: $REDIS_PORTS"
+          echo "$PG_PORTS" | grep -qiE "no public port|not published|error" || [ -z "$PG_PORTS" ]
+          echo "$REDIS_PORTS" | grep -qiE "no public port|not published|error" || [ -z "$REDIS_PORTS" ]
+
+          BE_UID=$(docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml exec -T backend id -u)
+          FE_UID=$(docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml exec -T frontend id -u)
+          echo "Backend UID=$BE_UID, Frontend UID=$FE_UID"
+          [ "$BE_UID" != "0" ]
+          [ "$FE_UID" != "0" ]
+
+      - name: Run full Compose smoke verification (Auth, WS/Yjs, Kanban, Search, No Demo Seed, Restart Recovery)
+        run: node scripts/smoke-docker.mjs --compose-project syncspace-ci-prod
+
+      - name: Print Compose logs on failure
+        if: failure()
+        run: docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml logs --no-color
+
+      - name: Tear down isolated CI Compose stack
+        if: always()
+        run: docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml down -v

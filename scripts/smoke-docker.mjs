@@ -16,6 +16,11 @@ const { io } = requireFromBackend('socket.io-client');
 
 const BASE_URL = (process.env.SMOKE_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, '');
 const LOCAL_NGINX = process.argv.includes('--local-nginx');
+const composeProjectIdx = process.argv.indexOf('--compose-project');
+const COMPOSE_PROJECT =
+  composeProjectIdx !== -1 && process.argv[composeProjectIdx + 1]
+    ? process.argv[composeProjectIdx + 1]
+    : null;
 
 async function requestJson(url, options = {}) {
   const res = await fetch(url, options);
@@ -101,6 +106,21 @@ async function verifyEndpoints() {
   // 2b. Swagger docs must stay disabled in production defaults unless SWAGGER_ENABLED=true
   const docsRes = await fetch(`${BASE_URL}/api/docs`);
   assert.equal(docsRes.status, 404, `Expected /api/docs 404 when Swagger disabled, got ${docsRes.status}`);
+
+  // 2c. Production startup must never auto-seed local demonstration accounts
+  const { res: demoLoginRes } = await requestJson(`${BASE_URL}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: 'owner@syncspace.demo',
+      password: 'SyncSpaceDemo1!',
+    }),
+  });
+  assert.equal(
+    demoLoginRes.status,
+    401,
+    `Expected demo account NOT to be auto-seeded in production (got ${demoLoginRes.status})`,
+  );
 
   // 3. Register + HttpOnly cookie refresh through /api/v1/auth
   const suffix = Date.now().toString(36);
@@ -282,6 +302,72 @@ async function verifyEndpoints() {
     `Expected search results to include ${documentId}, got ${JSON.stringify(searchJson)}`,
   );
 
+  // 7. Full container restart recovery & database persistence check (when --compose-project is supplied)
+  let restartPersistenceVerified = false;
+  if (COMPOSE_PROJECT) {
+    runShell(
+      `docker compose -p ${COMPOSE_PROJECT} -f docker-compose.prod.yml -f docker-compose.prod.local.yml restart postgres redis backend frontend`,
+      rootDir,
+    );
+
+    let recovered = false;
+    for (let i = 0; i < 45; i++) {
+      try {
+        const { res: hRes, json: hJson } = await requestJson(`${BASE_URL}/api/v1/health`);
+        if (
+          hRes.status === 200 &&
+          hJson?.status === 'ok' &&
+          hJson?.services?.database === 'up' &&
+          hJson?.services?.redis === 'up'
+        ) {
+          recovered = true;
+          break;
+        }
+      } catch {
+        // service still restarting
+      }
+      await delay(1000);
+    }
+    assert.ok(recovered, 'Timed out waiting for Docker Compose stack health after restart');
+
+    const { res: postLoginRes, json: postLoginJson } = await requestJson(
+      `${BASE_URL}/api/v1/auth/login`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: 'StrongPassword1!' }),
+      },
+    );
+    assert.equal(
+      postLoginRes.status,
+      200,
+      `Post-restart login failed: ${JSON.stringify(postLoginJson)}`,
+    );
+    const postHeaders = { Authorization: `Bearer ${postLoginJson.accessToken}` };
+
+    const { res: postSearchRes, json: postSearchJson } = await requestJson(
+      `${BASE_URL}/api/v1/workspaces/${workspaceId}/search?q=${encodeURIComponent(marker)}`,
+      { headers: postHeaders },
+    );
+    assert.equal(postSearchRes.status, 200, 'Post-restart search request failed');
+    assert.ok(
+      (postSearchJson?.items ?? []).some((item) => item.id === documentId),
+      `Expected document ${documentId} to persist across full stack restart`,
+    );
+
+    const { res: postBoardRes, json: postBoardJson } = await requestJson(
+      `${BASE_URL}/api/v1/boards/${boardJson.id}`,
+      { headers: postHeaders },
+    );
+    assert.equal(postBoardRes.status, 200, 'Post-restart board fetch failed');
+    const persistedDstCol = (postBoardJson?.columns ?? []).find((c) => c.id === dstCol.id);
+    assert.ok(
+      (persistedDstCol?.tasks ?? []).some((t) => t.id === taskJson.id),
+      `Expected moved task ${taskJson.id} to persist in destination column after restart`,
+    );
+    restartPersistenceVerified = true;
+  }
+
   console.log(
     JSON.stringify(
       {
@@ -290,10 +376,13 @@ async function verifyEndpoints() {
         baseUrl: BASE_URL,
         spaVerified: true,
         healthVerified: true,
+        swaggerDisabledVerified: true,
+        demoNotAutoSeededVerified: true,
         cookieRefreshVerified: true,
         kanbanMoveVerified: true,
         websocketYjsAckVerified: true,
         searchFreshnessVerified: true,
+        restartPersistenceVerified,
       },
       null,
       2,

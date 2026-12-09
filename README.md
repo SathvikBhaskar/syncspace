@@ -182,4 +182,4 @@ syncspace/
 
 ## License
 
-License selection is pending project owner approval (**MIT License recommended**; all direct runtime dependencies in backend and frontend use permissive `MIT`, `Apache-2.0`, `BSD-2-Clause`, or `ISC` licenses).
+Licensed under the [MIT License](LICENSE).
