@@ -40,8 +40,14 @@ export class RedisService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    if (this.client.status !== 'end') {
+    if (this.client.status === 'wait' || this.client.status === 'end') {
+      this.client.disconnect();
+      return;
+    }
+    try {
       await this.client.quit();
+    } catch {
+      this.client.disconnect();
     }
   }
 }

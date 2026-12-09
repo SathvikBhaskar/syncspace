@@ -2,9 +2,12 @@ import { BadRequestException } from '@nestjs/common';
 import * as Y from 'yjs';
 import type { DocumentPersistenceService } from './document-persistence.service';
 import {
+  BatchAuthorizationError,
   DocumentRoomManager,
   MalformedYjsUpdateError,
+  MAX_ROOM_PERSIST_QUEUE_DEPTH,
   MAX_UPDATE_BYTES,
+  RoomBackpressureError,
   StaleGenerationError,
 } from './document-room.manager';
 
@@ -13,6 +16,7 @@ describe('DocumentRoomManager', () => {
   let persistenceMock: {
     loadDocumentState: jest.Mock;
     appendUpdate: jest.Mock;
+    appendUpdatesBatch: jest.Mock;
     compactUpdates: jest.Mock;
     createVersion: jest.Mock;
     restoreVersion: jest.Mock;
@@ -28,6 +32,9 @@ describe('DocumentRoomManager', () => {
         uncompactedCount: 0,
       })),
       appendUpdate: jest.fn().mockResolvedValue({ updateId: '1' }),
+      appendUpdatesBatch: jest.fn().mockImplementation(async (_docId, entries: unknown[]) => ({
+        updateIds: entries.map((_, idx) => String(idx + 1)),
+      })),
       compactUpdates: jest.fn().mockResolvedValue({ compactedRows: 0, snapshotBytes: 0 }),
       createVersion: jest.fn(),
       restoreVersion: jest.fn(),
@@ -140,5 +147,99 @@ describe('DocumentRoomManager', () => {
     await expect(concurrentUpdatePromise).rejects.toThrow(StaleGenerationError);
     expect(persistenceMock.appendUpdate).not.toHaveBeenCalled();
     expect(manager.getRoom('doc-1')?.doc.getText('content').toJSON()).toBe('Restored V1');
+  });
+
+  it('groups concurrent updates into a single durable batch and preserves per-item ack IDs', async () => {
+    manager.configureBatching({ mode: 'batched', batchWindowMs: 15, maxBatchSize: 16 });
+    await manager.joinRoom('doc-1', 'sock-1');
+
+    const d1 = new Y.Doc();
+    d1.getText('content').insert(0, 'A');
+    const u1 = Y.encodeStateAsUpdate(d1);
+
+    const d2 = new Y.Doc();
+    d2.getText('content').insert(0, 'B');
+    const u2 = Y.encodeStateAsUpdate(d2);
+
+    const [r1, r2] = await Promise.all([
+      manager.applyAndPersistUpdate('doc-1', 'u1', u1, 1),
+      manager.applyAndPersistUpdate('doc-1', 'u2', u2, 1),
+    ]);
+
+    expect(persistenceMock.appendUpdatesBatch).toHaveBeenCalledTimes(1);
+    expect(persistenceMock.appendUpdate).not.toHaveBeenCalled();
+    expect(r1.updateId).toBe('1');
+    expect(r2.updateId).toBe('2');
+    const finalContent = manager.getRoom('doc-1')!.doc.getText('content').toJSON();
+    expect(finalContent).toContain('A');
+    expect(finalContent).toContain('B');
+  });
+
+  it('leaves room.doc untouched when group commit persistence throws', async () => {
+    manager.configureBatching({ mode: 'batched', batchWindowMs: 10, maxBatchSize: 16 });
+    await manager.joinRoom('doc-1', 'sock-1');
+
+    const d1 = new Y.Doc();
+    d1.getText('content').insert(0, 'FailA');
+    const d2 = new Y.Doc();
+    d2.getText('content').insert(0, 'FailB');
+
+    persistenceMock.appendUpdatesBatch.mockRejectedValueOnce(new Error('Batch commit failed'));
+
+    const p1 = manager.applyAndPersistUpdate('doc-1', 'u1', Y.encodeStateAsUpdate(d1), 1);
+    const p2 = manager.applyAndPersistUpdate('doc-1', 'u2', Y.encodeStateAsUpdate(d2), 1);
+
+    await expect(p1).rejects.toThrow('Batch commit failed');
+    await expect(p2).rejects.toThrow('Batch commit failed');
+    expect(manager.getRoom('doc-1')!.doc.getText('content').toJSON()).toBe('');
+  });
+
+  it('isolates rejected session/generation items inside a batch without failing valid siblings', async () => {
+    manager.configureBatching({ mode: 'batched', batchWindowMs: 15, maxBatchSize: 16 });
+    await manager.joinRoom('doc-1', 'sock-1');
+
+    const d1 = new Y.Doc();
+    d1.getText('content').insert(0, 'Allowed');
+    const d2 = new Y.Doc();
+    d2.getText('content').insert(0, 'Revoked');
+
+    const [res1, res2] = await Promise.allSettled([
+      manager.applyAndPersistUpdate('doc-1', 'u1', Y.encodeStateAsUpdate(d1), 1, {
+        checkSessionAlive: () => true,
+      }),
+      manager.applyAndPersistUpdate('doc-1', 'u2', Y.encodeStateAsUpdate(d2), 1, {
+        checkSessionAlive: () => false,
+      }),
+    ]);
+
+    expect(res1.status).toBe('fulfilled');
+    expect(res2.status).toBe('rejected');
+    if (res2.status === 'rejected') {
+      expect(res2.reason).toBeInstanceOf(BatchAuthorizationError);
+    }
+    expect(manager.getRoom('doc-1')!.doc.getText('content').toJSON()).toBe('Allowed');
+  });
+
+  it('enforces queue depth backpressure and flushes queued batch items on shutdown', async () => {
+    manager.configureBatching({ mode: 'batched', batchWindowMs: 50, maxBatchSize: 256 });
+    await manager.joinRoom('doc-1', 'sock-1');
+
+    const pending: Array<Promise<unknown>> = [];
+    for (let i = 0; i < MAX_ROOM_PERSIST_QUEUE_DEPTH; i++) {
+      const d = new Y.Doc();
+      d.getText('content').insert(0, `${i}`);
+      pending.push(manager.applyAndPersistUpdate('doc-1', 'u1', Y.encodeStateAsUpdate(d), 1));
+    }
+
+    const overflowDoc = new Y.Doc();
+    overflowDoc.getText('content').insert(0, 'overflow');
+    await expect(
+      manager.applyAndPersistUpdate('doc-1', 'u1', Y.encodeStateAsUpdate(overflowDoc), 1),
+    ).rejects.toThrow(RoomBackpressureError);
+
+    await manager.onModuleDestroy();
+    const settled = await Promise.allSettled(pending);
+    expect(settled.every((r) => r.status === 'fulfilled')).toBe(true);
+    expect(persistenceMock.appendUpdatesBatch).toHaveBeenCalled();
   });
 });
