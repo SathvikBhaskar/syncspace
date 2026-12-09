@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file using [Semantic Versioning](https://semver.org/).
 
-## [1.0.1] — Unreleased (Pending Tag Authorization)
+## [1.0.1] — 2026-12-09
 
 ### Security
 - **Immediate Access JWT Revocation (`ISS-013`, `0b0b113`):** Added `User.tokenVersion` (`20261209153000_add_user_token_version`) and signed numeric `tv` claims into access tokens; `AuthService.logoutAll` and `UsersService.changePassword` increment `tokenVersion` atomically alongside refresh-token revocation, and both HTTP `JwtStrategy` and WebSocket `CollaborationAuthService` reject stale `tv` tokens immediately.

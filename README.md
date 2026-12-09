@@ -5,7 +5,7 @@
 [![SyncSpace CI](https://github.com/SathvikBhaskar/syncspace/actions/workflows/ci.yml/badge.svg)](https://github.com/SathvikBhaskar/syncspace/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
-[![Tag v1.0.0](https://img.shields.io/badge/tag-v1.0.0-1f6feb)](https://github.com/SathvikBhaskar/syncspace/releases/tag/v1.0.0)
+[![Tag v1.0.1](https://img.shields.io/badge/tag-v1.0.1-1f6feb)](https://github.com/SathvikBhaskar/syncspace/releases/tag/v1.0.1)
 
 ![SyncSpace Workspace Dashboard](docs/assets/workspace-dashboard.png)
 
