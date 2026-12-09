@@ -1,19 +1,21 @@
 # SyncSpace — System Architecture
 
-> **Status:** Phase 3 Verified (Foundation, Auth, Workspaces, RBAC, Invitations, Hierarchical Documents, Yjs CRDT + Socket.IO Real-Time Collaboration, Redis Presence, Version History & Restoration, Kanban Boards, Concurrent Task Reordering, Real-Time Board/Notification Sync, Comments & `@mentions`, Activity History, and PostgreSQL FTS + Trigram Search). Phase 4 polish & optimization pending.
+> **Status:** Phase 4 Hardened & Benchmarked (Micro-batched durable CRDT persistence, staged FTS + conditional `pg_trgm` search with generated `search_vector` GIN indexes, route-based frontend code splitting, WCAG modal focus management, production Nginx reverse-proxy verification, and single-instance horizontal scaling evaluation). Phase 5 recruiter presentation pending.
 
 ## 1. High-Level System Diagram
 
 ```mermaid
 flowchart LR
-    Client["React 19 + Tiptap v3 + Yjs + dnd-kit (:5173)\n(In-memory JWT + HttpOnly Refresh Cookie\n+ YjsSocketProvider + WorkspaceSocketClient)"]
-    API["NestJS 11 REST API (:3001/api/v1)\n(Auth, Users, Workspaces, Invitations, Docs/Versions,\nBoards/Tasks, Comments, Notifications, Activity, Search)"]
-    WS["NestJS Socket.IO Gateway (:3001/collaboration)\n(doc:<id>, board:<id>, user:<id> rooms;\nDocumentRoomManager, Presence, Commit-Triggered Events)"]
-    PG[("PostgreSQL 16 (:5432)\n(Prisma 7 + Yjs logs + Kanban + Comments +\nNotifications + Activity + FTS/pg_trgm GIN indexes)")]
-    Redis[("Redis 7 (:6380)\n(Health + Ephemeral Presence Hashes with 90s TTL)")]
+    Edge["Nginx Edge Reverse Proxy (:8080 prod / Vite :5173 dev)\n(SPA static assets, TLS/security headers,\n/api/ -> :3001, /socket.io/ Upgrade)"]
+    Client["React 19 + Tiptap v3 + Yjs + dnd-kit\n(Lazy routes + In-memory JWT + HttpOnly Cookie\n+ YjsSocketProvider + WorkspaceSocketClient)"]
+    API["NestJS 11 REST API (:3001/api/v1)\n(Auth, Users, Workspaces, Invitations, Docs/Versions,\nBoards/Tasks, Comments, Notifications, Activity, Staged Search)"]
+    WS["NestJS Socket.IO Gateway (:3001/collaboration)\n(doc:<id>, board:<id>, user:<id> rooms;\nMicro-Batched DocumentRoomManager, Redis Presence)"]
+    PG[("PostgreSQL 16 (Internal :5432)\n(Prisma 7 + Yjs batch logs + FOR UPDATE locks +\nStored search_vector GIN + pg_trgm indexes)")]
+    Redis[("Redis 7 (Internal :6379 prod / :6380 dev)\n(Health + Ephemeral Presence Hashes with 90s TTL)")]
 
-    Client -->|"HTTP / REST + Bearer JWT + Cookie"| API
-    Client <-->|"Socket.IO /collaboration (JWT Handshake)"| WS
+    Client --> Edge
+    Edge -->|"HTTP /REST + Bearer JWT + Cookie"| API
+    Edge <-->|"Socket.IO /collaboration (JWT Handshake)"| WS
     API --> PG
     API --> Redis
     WS --> PG
@@ -91,17 +93,17 @@ sequenceDiagram
     GW-->>C: Broadcast document:update { generation, update } to peer sockets
 ```
 
-### 5.2 CRDT Room Management, Durability & Compaction (`ADR-007`, `ADR-008`)
+### 5.2 CRDT Room Management, Micro-Batched Group Commits & Compaction (`ADR-007`, `ADR-008`, `ADR-016`)
 
-- **Room Engine (`DocumentRoomManager`):** Maintains one authoritative `Y.Doc` per active document room with single-flight loading (`initPromises`), a `15 s` idle eviction timer after the last socket leaves, a `256 KB` max update size limit, malformed update rejection, duplicate-diff filtering (`Y.diffUpdate`), and a `200`-item bounded sequential `persistQueue` per document.
-- **Durability Before Ack:** `DocumentPersistenceService.appendUpdate` commits each binary Yjs update into `document_updates` **before** emitting `document:update-ack` or broadcasting to peers. On DB failure, `PERSISTENCE_FAILED` is emitted and the room is evicted so clean persisted state is reloaded on rejoin rather than leaving unpersisted state in memory.
-- **Bounded Compaction:** Whenever uncompacted update rows reach `COMPACTION_UPDATE_THRESHOLD = 50`, `compactUpdates` executes an atomic `prisma.$transaction` that folds rows up to `maxId` into `documents.yjsState` + extracted `plainText` (`Y.XmlText.toDelta()`) and deletes only `id <= maxId` so concurrent updates remain untouched.
-- **Version Restoration (`ADR-010`):** `restoreVersion` creates an automatic pre-restore backup snapshot, replaces `documents.yjsState` inside a transaction while incrementing `documents.generation`, updates the live room (evicting queued stale writes), and broadcasts `document:restored { generation, restoredFromVersionNumber, stateUpdate }` so clients recreate a fresh `Y.Doc` rather than merging deleted text back into a single CRDT doc.
+- **Micro-Batched Room Engine (`DocumentRoomManager`):** Maintains one authoritative `Y.Doc` per active document room with single-flight loading (`initPromises`), a `15 s` idle eviction timer after the last socket leaves, a `256 KB` max update size limit, malformed update rejection, duplicate-diff filtering (`Y.diffUpdate`), and a `200`-item bounded pending queue per document (`COLLAB_PERSIST_MODE=batched|sequential`, default `batched` with `COLLAB_BATCH_WINDOW_MS=2` and `COLLAB_BATCH_MAX_SIZE=64`).
+- **Staged Preview Validation & Group-Commit Durability:** Before committing a batch, `DocumentRoomManager` clones the authoritative `room.doc` into an ephemeral `previewDoc` and applies valid candidate updates sequentially; individual malformed frames are rejected without aborting sibling batch items. `CollaborationAuthService.getBatchCommitAuthState` validates live membership (`CONTENT_WRITE`) and unarchived document status in a single SQL `JOIN` (`user_id` + `document_id`) rather than issuing per-update queries. `DocumentPersistenceService.appendUpdatesBatch` inserts all accepted updates via `createManyAndReturn` inside a single PostgreSQL `prisma.$transaction`, acquires `SELECT ... FOR UPDATE` row locks during compaction and restoration, and only advances `room.doc`, emits `document:update-ack`, and broadcasts `document:update` after durable commit succeeds. On batch failure, `room.doc` remains clean (uncontaminated by candidate state) and `PERSISTENCE_FAILED` triggers room eviction and clean reload on rejoin. Graceful shutdown (`onModuleDestroy`) flushes active pending batches before disconnecting Prisma/Redis.
+- **Debounced Bounded Compaction (`P4-02`):** Compaction (`COMPACTION_UPDATE_THRESHOLD = 50`) runs debounced (`200 ms`, immediately above `4x` threshold) serialized through `room.compactionPromise`, so `restoreVersion` waits on in-flight compactions cleanly without race corruption.
+- **Version Restoration (`ADR-010`, `P4-03`):** `restoreVersion` creates an automatic pre-restore backup snapshot, replaces `documents.yjsState` inside a transaction while incrementing `documents.generation`, updates the live room (evicting queued stale writes), and broadcasts `document:restored { generation, restoredFromVersionNumber, stateUpdate }` so clients recreate a fresh `Y.Doc` rather than merging deleted text back into a single CRDT doc.
 
-### 5.3 Live RBAC Revocation & Ephemeral Presence (`ADR-009`)
+### 5.3 Live RBAC Revocation & Ephemeral Presence (`ADR-009`, `P4-03`)
 
-- Every incoming `document:update` checks live PostgreSQL membership via `CollaborationAuthService.getLiveRole` (`CONTENT_WRITE`).
-- `WorkspacesService` emits in-process lifecycle events via `CollaborationEventsService` on member role updates, removals, and document deletion; `CollaborationGateway` immediately notifies affected active sockets (`document:role-updated`, `document:access-revoked`, `document:deleted`) and tears down unauthorized room access/presence.
+- Every incoming `document:update` and batch commit checks live PostgreSQL membership (`CONTENT_WRITE`) and session validity (`user.sessions_revoked` on `logoutAll` / password change, `document.archive_changed` on archive/delete).
+- `WorkspacesService`, `AuthService`, `UsersService`, and `DocumentsService` emit in-process lifecycle events via `CollaborationEventsService`; `CollaborationGateway` immediately notifies or disconnects affected active sockets (`document:role-updated`, `document:access-revoked`, `document:deleted`, `document:archive-changed`) and tears down unauthorized room access/presence.
 - `PresenceService` stores JSON presence metadata in per-document Redis Hashes (`syncspace:presence:<documentId>`) with a `90 s` key TTL refreshed on activity and cleaned up on disconnect/removal. Yjs Awareness frames (`8 KB` max) carry live peer cursor positions and names in the Tiptap editor (`CollaborationCaret`).
 
 ## 6. Phase 3 — Productivity, Board Concurrency, Notifications & Search Architecture
@@ -118,13 +120,32 @@ sequenceDiagram
 - **Durable Notifications (`NotificationsService`):** Written inside the triggering Prisma transaction using `createMany({ skipDuplicates: true })` + unique `dedupeKey` (`INSERT ... ON CONFLICT DO NOTHING`) so idempotent retries never abort SQL transactions. Read queries filter via `workspace.members.some({ userId })` so removed members immediately stop seeing restricted workspace alerts.
 - **Unified Comments & Mentions (`CommentsService`):** Handles polymorphic `documentId` and `taskId` threads, replies, resolve/reopen, and `@[Display Name](uuid)` mention extraction validated strictly against live `workspace_members` rows (filtering invalid/cross-workspace targets and self-mentions).
 
-### 6.3 PostgreSQL Full-Text & Trigram Search (`ADR-015`)
+### 6.3 PostgreSQL Full-Text & Trigram Search (`ADR-015`, `ADR-017`)
 
-- **`SearchModule` (`SearchService`):** Queries across active (non-archived) workspace documents, boards, and tasks using parameterized `$queryRaw` combining `to_tsvector('english', ...)` / `plainto_tsquery`, `ts_rank_cd` relevance ranking, `ts_headline(..., 'StartSel="", StopSel=""')` snippets, and `pg_trgm` `similarity()` / `ILIKE` matching backed by GIN indexes (`documents_fts_gin_idx`, `boards_fts_gin_idx`, `tasks_fts_gin_idx`, `documents_title_trgm_idx`, `boards_name_trgm_idx`, `tasks_title_trgm_idx`).
-- **Synchronous Freshness:** Yjs document persistence updates `documents.plainText` synchronously in the write transaction, making committed document edits immediately searchable.
+- **`SearchModule` (`SearchService`):** Supports `SEARCH_MODE=optimized|legacy` (default `optimized`). Migration `20261209000000_phase4_search_optimization` stores generated `tsvector` columns (`search_vector` with weighted `A` title/name + `B` plainText/description) backed by GIN indexes (`documents_search_vector_gin_idx`, `boards_search_vector_gin_idx`, `tasks_search_vector_gin_idx`).
+- **Staged Execution Plan:** Stage 1 executes a single CTE scalar InitPlan `search_vector @@ (SELECT tsq FROM fts_query)` combining stemmed English `plainto_tsquery` + prefix queries via `buildSafePrefixTsQuery`, enabling PostgreSQL Bitmap Index Scans instead of sequential scans. Stage 2 invokes `SET LOCAL pg_trgm.similarity_threshold = 0.25` with indexed `%` trigram and `ILIKE` matching only as a conditional typo/substring fallback when Stage 1 returns fewer than `limit` hits. Stage 3 evaluates `ts_headline(..., 'StartSel="", StopSel=""')` solely over the final shortlisted `<= limit` rows.
+- **Synchronous Freshness:** Yjs document persistence updates `documents.plainText` synchronously inside the batch commit transaction, automatically updating PostgreSQL's generated `search_vector` column so edits are immediately searchable.
 
-## 7. Known Architectural Limitations (Phase 3 Baseline)
+## 7. Phase 4 Frontend, Containerization & Horizontal Scaling Evaluation (`ADR-018`, `ADR-019`)
 
-- Single-node NestJS process with in-memory `@nestjs/throttler` storage (`TD-004`) and local `DocumentRoomManager` / `CollaborationEventsService` / Socket.IO rooms (`TD-005` — horizontal multi-node WebSocket scaling requires a Redis Streams / `@socket.io/redis-adapter` layer in Phase 4).
-- Search `OR`-combined `plainto_tsquery` + `ILIKE` + `similarity()` queries scale to `142.06 ms` p50 at 1,500 items (`TD-008`), earmarked for Phase 4 generated `tsvector` + staged query-plan optimization alongside `DocumentRoomManager` micro-batching and frontend bundle splitting (`TD-007`).
-- Selection-anchored inline Tiptap/Yjs comments and file attachments (`F-16`) remain outside Phase 3 scope.
+### 7.1 Frontend Route Code-Splitting & Accessibility (`P4-09`, `P4-12`)
+
+- **Lazy Route Chunks & Vendor Grouping:** `frontend/src/App.tsx` wraps secondary routes (`DocumentEditorPage`, `BoardDetailPage`, `CommandSearchModal`, settings, activity, notifications) in `React.lazy` + `Suspense` guarded by `ChunkErrorBoundary`. `frontend/vite.config.ts` uses Vite 8 `build.rolldownOptions.output.codeSplitting.groups` to isolate `react-vendor`, `tiptap-yjs`, `dnd-kit`, and `socket-io`, reducing `/login` initial JS from `318.98 KiB` gzip to `99.23 KiB` gzip.
+- **Keyboard & Focus Management:** `useFocusTrap.ts` captures the trigger element before DOM commit (`data-autofocus` instead of native HTML `autoFocus`), wraps `Tab`/`Shift+Tab` inside modals, restores focus cleanly on `Escape`, pairs with `aria-live="polite"` sync banners in `DocumentEditorPage`, and respects `prefers-reduced-motion`.
+
+### 7.2 Production-Like Container Topology (`P4-13`)
+
+- **Multi-Stage Non-Root Build (`backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.prod.yml`):** `postgres` and `redis` reside strictly on an internal Docker bridge network (`internal: true`) with zero host ports exposed; `migrator` executes `prisma migrate deploy --config prisma7.config.ts` prior to backend startup; `backend` runs strictly as `USER node` with `npm ci --omit=dev`; `frontend` uses unprivileged `nginxinc/nginx-unprivileged:1.27-alpine` on port `8080`, proxying `/api/` and `/socket.io/` (WebSocket Upgrade) to `backend:3001` with security headers (`X-Content-Type-Options`, `X-Frame-Options`). `COOKIE_SECURE` allows HTTP `localhost:8080` verification while defaulting to `Secure` cookies when `NODE_ENV=production` behind TLS.
+
+### 7.3 Single-Instance Boundary & Horizontal Scaling Evaluation (`P4-16`)
+
+SyncSpace intentionally runs as a **single active NestJS collaboration node** in Phases 2–4:
+- **Hard Constraint:** `DocumentRoomManager` holds authoritative per-document `Y.Doc` instances, monotonic update batch queues, and compaction locks in single-process memory. Deploying 2+ backend replicas behind a round-robin load balancer would allow two rooms for the same `documentId` to diverge prior to PostgreSQL compaction and cause missed peer broadcasts or conflicting version restorations.
+- **Scale Envelope:** On one Node process, group commits + single-SQL auth checks sustain `~209.6` durable updates/s across 50 active editors (`33.63 ms` server p50 ack, `~217 MB` RSS), which is ample for single-team workspace workloads.
+- **Documented Multi-Instance Path (Deferred beyond Phase 4):** Scaling beyond one backend instance requires (1) `@socket.io/redis-adapter` + Redis Pub/Sub for cross-pod `board:`, `user:`, and `doc:` broadcasts, (2) document-affinity sticky routing (`consistent hashing` on `documentId` via proxy/ingress) or Redis Streams + distributed per-document lease locks (`Redlock`/Postgres advisory locks) so only one worker owns an active `Y.Doc` at a time, and (3) Redis-backed storage for `@nestjs/throttler` (`TD-004`).
+
+## 8. Remaining Known Architectural Limitations
+
+- **Single-node collaboration runtime (`TD-004`, `TD-005`):** In-memory `DocumentRoomManager` and default `@nestjs/throttler` storage restrict backend replicas to `1` until distributed room routing/leases are added (`ADR-019`).
+- **Docker Hub Registry TLS Pull Blocker (Local Environment):** Multi-stage builds cleanly pass `docker compose -f docker-compose.prod.yml config --quiet`, and live `nginx:latest` + production `node dist/main` smoke checks pass on `:8080`, while pulling external base images (`node:22-alpine`, `nginxinc/nginx-unprivileged:1.27-alpine`) locally encounters `x509: certificate signed by unknown authority` at Docker Desktop's local proxy (`http.docker.internal:3128`).
+- **Deferred Scope:** Selection-anchored inline Tiptap/Yjs comments, durable IndexedDB multi-session offline editing, and file attachments remain outside Phases 1–4 scope.
