@@ -10,7 +10,7 @@ A full-stack multi-tenant team workspace combining real-time CRDT document editi
 
 ## Detailed Description
 
-SyncSpace bridges collaborative document editing and structured project tracking inside a single isolated multi-tenant platform. Teams manage workspaces with centralized `OWNER`/`ADMIN`/`EDITOR`/`VIEWER` roles enforced live against PostgreSQL on every HTTP route and WebSocket mutation, collaborate concurrently on nested rich-text documents backed by binary Yjs CRDT delta persistence and Redis presence, track work on deadlock-free Kanban boards with real-time Socket.IO broadcasts, and search freshly edited document bodies and tasks immediately via weighted PostgreSQL full-text indexes.
+SyncSpace bridges collaborative document editing and structured project tracking inside a single isolated multi-tenant platform. Teams manage workspaces with centralized `OWNER`/`ADMIN`/`EDITOR`/`VIEWER` roles enforced live against PostgreSQL on every HTTP route and WebSocket mutation, collaborate concurrently on nested rich-text documents backed by binary Yjs CRDT delta persistence and Redis presence, track work on concurrency-safe Kanban boards (deterministic ascending `FOR UPDATE` column locks) with real-time Socket.IO broadcasts, and search freshly edited document bodies and tasks immediately via weighted PostgreSQL full-text indexes.
 
 ## Key Engineering Challenges & Solutions
 
@@ -41,4 +41,4 @@ SyncSpace bridges collaborative document editing and structured project tracking
 
 - All latency metrics come from local Windows/Docker loopback benchmarks (`Ryzen 5 5600H`), and repeated `50`-editor client loopback (`258.20 ms` p50) remained above the aspirational `< 100 ms` target (`2`-editor window also adds `+18.58 ms` over sequential writes).
 - Collaboration runs on a **single authoritative backend instance** (`P4-16` / `TD-005`) rather than multi-node Yjs sharding.
-- Multi-stage container build execution on this host is blocked at the local Docker Desktop proxy (`TD-009`), leaving full Docker build checks queued in `.github/workflows/ci.yml` for Linux CI runners once published.
+- Multi-stage container builds (`backend/Dockerfile`, `frontend/Dockerfile`) and **full Docker deployment remain unverified** on this local host due to Docker Desktop's TLS proxy error (`TD-009`), leaving full Docker Compose stack verification queued in `.github/workflows/ci.yml` for Linux CI runners once published (same-origin Nginx proxy + production Node runtime parity passed via `smoke-docker.mjs --local-nginx`).

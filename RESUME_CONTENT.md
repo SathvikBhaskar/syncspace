@@ -27,14 +27,14 @@ Multi-tenant real-time collaborative workspace combining simultaneous CRDT docum
 
 **SyncSpace — Real-Time Collaborative Workspace** | *React, TypeScript, NestJS, PostgreSQL, Prisma, Redis, Socket.IO, Yjs, Docker*
 - Engineered a stateful NestJS WebSocket/CRDT synchronization engine validating Workspace RBAC live inside single-SQL batch commits, persisting binary Yjs deltas to PostgreSQL prior to acknowledgment, and isolating version restoration via monotonic document generation epochs.
-- Eliminated collaboration queueing bottlenecks via `2 ms / 64`-update micro-batching (`239 -> 23` DB transactions; `642.22 -> 38.59 ms` p50 under `10`-editor sustained load; `786.65 -> 258.20 ms` p50 across `50` editors), and cut `1,500`-item search p50 by `73.4%` (`155.17 -> 41.20 ms`) using stored generated `search_vector` GIN indexes.
-- Delivered deadlock-safe Kanban task reordering (sorted `FOR UPDATE` column locks + `expectedVersion` `409 Conflict`), route code splitting (`-68.7%` login JS gzip), multi-stage non-root Docker/Nginx proxy configs, and multi-browser Playwright + live Postgres/Redis integration suites.
+- Reduced collaboration queueing contention via `2 ms / 64`-update micro-batching (`239 -> 23` DB transactions, `-90.4%`; `364.13 -> 33.63 ms` server ack p50; `642.22 -> 38.59 ms` client p50 under `10`-editor sustained load; `786.65 -> 258.20 ms` repeated `50`-editor client loopback p50 across 3 runs), and cut `1,500`-item search p50 by `73.4%` (`155.17 -> 41.20 ms`) using stored generated `search_vector` GIN indexes.
+- Delivered concurrency-safe Kanban task reordering using deterministic ascending `board_columns FOR UPDATE` locks (prevented AB/BA cross-column move deadlocks in concurrency tests) plus `expectedVersion` `409 Conflict`, route code splitting (`-68.7%` login JS gzip), multi-stage non-root Docker/Nginx proxy configs, and Playwright + live Postgres/Redis integration suites (`98/98` tests passing).
 
 ## 4. Backend-Focused Version
 
 - Designed and implemented modular NestJS 11 REST and Socket.IO `/collaboration` services with Argon2id hashing, SHA-256 refresh-token family reuse revocation, CSRF origin checks, and live PostgreSQL RBAC validation across HTTP and WebSocket updates.
 - Resolved `50`-editor PostgreSQL queueing contention by staging candidate Yjs deltas in isolated preview documents and committing `2 ms / 64`-update batches inside ACID transactions (`-90.4%` DB txs, `-90.8%` server ack p50), preserving `100%` CRDT convergence and `0` lost acknowledged writes.
-- Eliminated Kanban AB/BA move deadlocks with deterministic ascending `board_columns FOR UPDATE` locks, implemented idempotent `dedupeKey` transactional notifications (`ON CONFLICT DO NOTHING`), and sped up `1,500`-item workspace search by `73.4%` via generated `tsvector` GIN indexes and InitPlan SQL queries.
+- Mitigated Kanban AB/BA move deadlocks across tested concurrent opposite-direction workloads with deterministic ascending `board_columns FOR UPDATE` locks, implemented idempotent `dedupeKey` transactional notifications (`ON CONFLICT DO NOTHING`), and sped up `1,500`-item workspace search by `73.4%` via generated `tsvector` GIN indexes and InitPlan SQL queries.
 
 ## 5. Full-Stack-Focused Version
 

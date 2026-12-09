@@ -1,7 +1,7 @@
 # SyncSpace — API Reference
 
 > **Base URL (local):** `http://localhost:3001/api/v1`  
-> **Swagger / OpenAPI UI:** `http://localhost:3001/api/docs` (JSON spec: `/api/docs-json`)
+> **Swagger / OpenAPI UI:** `http://localhost:3001/api/docs` (JSON spec: `/api/docs-json`) — enabled automatically when `NODE_ENV !== 'production'`, disabled by default in production (`docker-compose.prod.yml` sets `SWAGGER_ENABLED=false`) unless explicitly overridden via `SWAGGER_ENABLED=true`.
 
 ## Common Conventions
 

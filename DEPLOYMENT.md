@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js `>= 20` (developed and verified on `v24.8.0`)
+- Node.js `^20.19.0 || ^22.12.0 || >=24.0.0` (matching declared `"engines"` in `backend/package.json` & `frontend/package.json`; developed and verified on `v24.8.0`, CI pinned on `22`)
 - npm `>= 10` (developed on `11.6.0`)
 - Docker Desktop & Docker Compose v2+
 - Git
@@ -38,14 +38,14 @@ docker exec syncspace-postgres psql -U syncspace -d syncspace_dev -c "CREATE DAT
 ```bash
 cd backend
 npm ci
-npx prisma generate
-npx prisma migrate deploy
+npx prisma generate --config prisma7.config.ts
+npx prisma migrate deploy --config prisma7.config.ts
 npm run start:dev
 ```
 
 - API base URL: `http://localhost:3001/api/v1`
 - Health check: `GET http://localhost:3001/api/v1/health`
-- Swagger / OpenAPI docs: `http://localhost:3001/api/docs`
+- Swagger / OpenAPI docs (development only by default; disabled when `NODE_ENV=production` unless `SWAGGER_ENABLED=true`): `http://localhost:3001/api/docs`
 
 ### Backend Build & Test Commands
 
@@ -104,14 +104,18 @@ node scripts/profile-frontend.mjs
 
 ## Production-Like Container & Nginx Proxy Verification (`docker-compose.prod.yml`)
 
-`docker-compose.prod.yml` isolates PostgreSQL 16 and Redis 7 on `networks: [internal]` (`internal: true`, zero host-exposed database/cache ports), runs Prisma migrations inside a dedicated `migrator` stage (`npx prisma migrate deploy --config prisma7.config.ts`), runs NestJS strictly as non-root `USER node`, and serves the static React/Vite SPA + `/api/` + `/socket.io/` proxy through `nginxinc/nginx-unprivileged` on port `8080`.
+`docker-compose.prod.yml` isolates PostgreSQL 16 and Redis 7 on `networks: [internal]` (`internal: true`, zero host-exposed database/cache ports), runs Prisma migrations inside a dedicated `migrator` stage (`npx prisma migrate deploy --config prisma7.config.ts`), runs NestJS strictly as non-root `USER node` with `COOKIE_SECURE=true` and `SWAGGER_ENABLED=false` by default, and serves the static React/Vite SPA + `/api/` + `/socket.io/` proxy through `nginxinc/nginx-unprivileged` on port `8080`. Note: **full Docker deployment is unverified** locally until the complete production stack builds and runs successfully outside the host Docker Desktop TLS proxy (`ISS-010` / `TD-009`).
 
 ```bash
-# Validate Compose syntax
+# Validate Compose syntax (production defaults + localhost HTTP smoke override)
 docker compose -f docker-compose.prod.yml config --quiet
+docker compose -f docker-compose.prod.yml -f docker-compose.prod.local.yml config --quiet
 
-# Boot full multi-container isolated verification stack (hosts with direct Docker Hub CA trust)
+# Boot full multi-container isolated verification stack over HTTPS/TLS defaults (hosts with direct Docker Hub CA trust)
 docker compose -p syncspace-prod-verify -f docker-compose.prod.yml up -d --build
+
+# Or use the explicit localhost-only HTTP override for unencrypted http://localhost:8080 smoke verification
+docker compose -p syncspace-prod-verify -f docker-compose.prod.yml -f docker-compose.prod.local.yml up -d --build
 node scripts/smoke-docker.mjs
 docker compose -p syncspace-prod-verify -f docker-compose.prod.yml down -v
 
@@ -119,7 +123,7 @@ docker compose -p syncspace-prod-verify -f docker-compose.prod.yml down -v
 node scripts/smoke-docker.mjs --local-nginx
 ```
 
-> **Note (`COOKIE_SECURE`):** In TLS-terminated production deployments (`HTTPS`), keep `COOKIE_SECURE=true` (or omit when `NODE_ENV=production`). `docker-compose.prod.yml` and `--local-nginx` default `COOKIE_SECURE=false` strictly for unencrypted `http://localhost:8080` smoke verification.
+> **Note (`COOKIE_SECURE` & `SWAGGER_ENABLED`):** `docker-compose.prod.yml` defaults `COOKIE_SECURE=true` (requiring HTTPS) and `SWAGGER_ENABLED=false`. Only `docker-compose.prod.local.yml` and `--local-nginx` explicitly set `COOKIE_SECURE=false` strictly for unencrypted `http://localhost:8080` smoke verification.
 
 ## Zero-Cost Deployment Evaluation (`P5-10`)
 
@@ -135,7 +139,7 @@ Evaluated strict `₹0` hosted deployment options against SyncSpace's concrete a
 
 ## CI/CD
 
-- GitHub Actions workflow in `.github/workflows/ci.yml` defines four jobs: `backend` (lint, build, Prisma 7 generate/migrate, unit, integration, e2e, `npm audit --omit=dev`), `frontend` (lint, typecheck/build, audit), `playwright-e2e` (full 10-test `node scripts/run-e2e.mjs` with PostgreSQL + Redis service containers), and `docker-build` (`docker compose -f docker-compose.prod.yml config --quiet` + multi-stage `docker build` checks).
+- GitHub Actions workflow in `.github/workflows/ci.yml` defines four jobs: `backend` (lint, build, Prisma 7 generate/migrate, unit, integration, e2e, `npm audit --omit=dev`), `frontend` (lint, typecheck/build, audit), `playwright-e2e` (full 11-test `node scripts/run-e2e.mjs` with PostgreSQL + Redis service containers), and `docker-build` (`docker compose -f docker-compose.prod.yml config --quiet`, `docker-compose.prod.local.yml` config check, and multi-stage `docker build` checks).
 - Because this repository is currently local-only (not pushed to GitHub), CI workflows have been validated locally rather than executed on GitHub-hosted runners (`P5-01`).
 
 ## Troubleshooting

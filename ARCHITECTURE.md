@@ -88,7 +88,7 @@ sequenceDiagram
     GW->>R: HSET syncspace:presence:<docId> <socketId> + EXPIRE 90s
     GW-->>C: document:sync-response { generation, role, update, stateVector }
     C->>GW: document:update { documentId, update, clientUpdateId, generation }
-    GW->>PG: Live role check (CONTENT_WRITE) -> persistQueue -> INSERT document_updates
+    GW->>PG: Bounded micro-batch (2 ms / 64): single JOIN RBAC + previewDoc + batch INSERT
     GW-->>C: document:update-ack { clientUpdateId, updateId, persisted: true }
     GW-->>C: Broadcast document:update { generation, update } to peer sockets
 ```
@@ -111,7 +111,7 @@ sequenceDiagram
 ### 6.1 Kanban Boards, Ordering & Transactional Concurrency (`ADR-011`)
 
 - **`BoardsModule` (`BoardsService`):** Enforces workspace membership & permissions (`WORKSPACE_READ` / `CONTENT_WRITE` / `OWNER|ADMIN` board deletion). Creating a board atomically seeds 5 default columns spaced by `POSITION_STEP = 1024`.
-- **Deadlock-Free Move Locking & Optimistic Versioning:** `moveTask` runs inside `prisma.$transaction`, acquires deterministic row locks (`SELECT id FROM "board_columns" WHERE id IN (...) ORDER BY id ASC FOR UPDATE`) to eliminate AB/BA deadlocks under simultaneous opposite-direction moves, revalidates live `WorkspaceMember` `CONTENT_WRITE` permission inside the transaction, enforces optional `expectedVersion` (`409 Conflict` returning `latestTask` via `AllExceptionsFilter`), computes midpoint integer positions, and rebalances the target column deterministically whenever adjacent spacing shrinks to `<= 1`.
+- **Deterministic Column Row Locking & Optimistic Versioning:** `moveTask` runs inside `prisma.$transaction`, acquires deterministic ascending column row locks (`SELECT id FROM "board_columns" WHERE id IN (...) ORDER BY id ASC FOR UPDATE`) to prevent cross-column AB/BA deadlocks under simultaneous opposite-direction moves (verified across the concurrent move integration tests in `phase3-productivity.integration.spec.ts`), revalidates live `WorkspaceMember` `CONTENT_WRITE` permission inside the transaction, enforces optional `expectedVersion` (`409 Conflict` returning `latestTask` via `AllExceptionsFilter`), computes midpoint integer positions, and rebalances the target column deterministically whenever adjacent spacing shrinks to `<= 1`.
 - **Safe Column Deletion & Explicit Completion:** Deleting a non-empty column requires a same-board `moveToColumnId`; explicit `completedAt` timestamps track task completion accurately regardless of custom column titles.
 
 ### 6.2 Real-Time Board Sync, Notifications & Comments/Mentions (`ADR-012`, `ADR-013`, `ADR-014`)
@@ -135,7 +135,7 @@ sequenceDiagram
 
 ### 7.2 Production-Like Container Topology (`P4-13`)
 
-- **Multi-Stage Non-Root Build (`backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.prod.yml`):** `postgres` and `redis` reside strictly on an internal Docker bridge network (`internal: true`) with zero host ports exposed; `migrator` executes `prisma migrate deploy --config prisma7.config.ts` prior to backend startup; `backend` runs strictly as `USER node` with `npm ci --omit=dev`; `frontend` uses unprivileged `nginxinc/nginx-unprivileged:1.27-alpine` on port `8080`, proxying `/api/` and `/socket.io/` (WebSocket Upgrade) to `backend:3001` with security headers (`X-Content-Type-Options`, `X-Frame-Options`). `COOKIE_SECURE` allows HTTP `localhost:8080` verification while defaulting to `Secure` cookies when `NODE_ENV=production` behind TLS.
+- **Multi-Stage Non-Root Build (`backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.prod.yml`, `docker-compose.prod.local.yml`):** `postgres` and `redis` reside strictly on an internal Docker bridge network (`internal: true`) with zero host ports exposed; `migrator` executes `prisma migrate deploy --config prisma7.config.ts` prior to backend startup; `backend` runs strictly as `USER node` with `npm ci --omit=dev` (Swagger disabled by default via `SWAGGER_ENABLED=false`); `frontend` uses unprivileged `nginxinc/nginx-unprivileged:1.27-alpine` on port `8080`, proxying `/api/` and `/socket.io/` (WebSocket Upgrade) to `backend:3001` with security headers (`X-Content-Type-Options`, `X-Frame-Options`). `docker-compose.prod.yml` defaults `COOKIE_SECURE=true`, while `docker-compose.prod.local.yml` explicitly sets `COOKIE_SECURE=false` for unencrypted `http://localhost:8080` smoke checks. Note: full multi-container Docker image builds remain unverified on this host due to Docker Desktop's local TLS proxy (`ISS-010` / `TD-009`).
 
 ### 7.3 Single-Instance Boundary & Horizontal Scaling Evaluation (`P4-16`)
 

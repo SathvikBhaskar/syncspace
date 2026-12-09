@@ -63,6 +63,16 @@
 | TR-035 | Responsive Matrix & Visual UI Inspection (`scripts/capture-screenshots.mjs`) | Layout & Overflow Matrix | Zero horizontal overflow (`360px`–`1920px` across 10 routes) | **60/60 viewport checks: `overflowCount: 0`**, `0` uncaught JS pageerrors | PASS | Playwright Chromium + Vite Preview `:4174` + `seed-demo.mjs` | `node scripts/capture-screenshots.mjs` |
 | TR-036 | Production Reverse Proxy + Production Node Bundle Smoke | Containerized Proxy + Compose Config | Compose validates; Nginx proxies `/api/` & `/socket.io/` + cookie refresh cleanly | `compose config --quiet` exit `0`; `smoke-docker.mjs --local-nginx` **PASS**; external Docker Hub pull locally blocked (`ISS-010` / `TD-009`) | CONDITIONAL PASS | Cached `nginx:latest` + `node dist/main` + `syncspace_test` | `node scripts/smoke-docker.mjs --local-nginx` |
 
+## Executed Test Runs (Final Release Closure — Post-`1a46288`, 2026-12-09)
+
+| Test ID | Scope / Suite | Type | Expected Behavior | Actual Behavior | Status | Environment | Command |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| TR-037 | Release Compose Hardening Validation | Static / Infra Config | `docker-compose.prod.yml` (`COOKIE_SECURE=true`, `SWAGGER_ENABLED=false`) and `docker-compose.prod.local.yml` validate cleanly | Both `docker compose ... config --quiet` calls exited `0` | PASS | Docker Compose v2 | `docker compose -f docker-compose.prod.yml [-f docker-compose.prod.local.yml] config --quiet` |
+| TR-038 | Backend Lint, Build, Unit, Integration & E2E | Full Backend Regression | All checks pass with Swagger production gating & `"engines"` declared | Lint `0/0` (`105` files, `471 ms`); Build OK; Unit **14/14 suites, 54/54 PASS** (`4.588 s`); Integration **9/9 suites, 32/32 PASS** (`36.849 s`); Health E2E **1/1 PASS** (`3.321 s`) | PASS | Node `v24.8.0` + Docker PG 16 + Redis 7 | `cd backend && npm run lint && npm run build && npm test && npm run test:integration && npm run test:e2e` |
+| TR-039 | Frontend Lint & Build | Static + Bundle Check | `0` warnings/errors and clean chunked production build | Lint `0/0` (`57` files, `158 ms`); Vite build OK (`1.11 s`) | PASS | Node `v24.8.0` / Vite `8.4.2` | `cd frontend && npm run lint && npm run build` |
+| TR-040 | Production Nginx Proxy Smoke (incl. Swagger Prod Gate) | Containerized Reverse Proxy | `/nginx-health` 200, security headers, `/api/docs` returns `404` when `NODE_ENV=production` & `SWAGGER_ENABLED=false`, cookie refresh, board move, Socket.IO Yjs ACK, search | **`status: PASS`** (verified `GET /api/docs` -> `404`, plus full SPA/auth/Kanban/Yjs/search proxy assertions) | PASS | `nginx:latest` + `node dist/main` + `syncspace_test` | `node scripts/smoke-docker.mjs --local-nginx` |
+| TR-041 | Full Playwright E2E Suite (`11` specs) | Browser End-to-End | All 11 E2E workflows pass after release-closure edits | **11/11 PASSED** (`56.3 s`) | PASS | Chromium + Vite `:5173` + NestJS `:3001` + PG 16 + Redis 7 | `node scripts/run-e2e.mjs` |
+
 ## Known Coverage Gaps
 
 - Multi-container `docker compose -f docker-compose.prod.yml up --build` pulling uncached `node:22-alpine` / `nginxinc/nginx-unprivileged:1.27-alpine` was blocked locally by host proxy TLS (`auth.docker.io` x509 `ISS-010` / `TD-009`), leaving full multi-stage image pulls for GitHub Actions CI (`ci.yml`) or a host with Docker Hub CA trust.

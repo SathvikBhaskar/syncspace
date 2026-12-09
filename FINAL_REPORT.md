@@ -6,9 +6,9 @@
 - **Final Acceptance Verdict:** **CONDITIONAL PASS**
 
 > **Unmet Conditions Explaining `CONDITIONAL PASS` (External Host & Owner-Authorization Only):**
-> 1. **Full Multi-Stage Docker Compose Build (`ISS-010` / `TD-009`):** `docker-compose.prod.yml` syntax passes (`exit 0`) and live `nginx:latest` + production `node dist/main` reverse-proxy verification passes on `:8080` (`smoke-docker.mjs --local-nginx`), while pulling uncached base images (`node:22-alpine`, `nginxinc/nginx-unprivileged:1.27-alpine`) fails on this local Windows Docker Desktop proxy (`http.docker.internal:3128` `x509`). Must run on a clean Linux CI runner or CA-trusted Docker host before marking external image builds unconditionally complete.
-> 2. **Remote GitHub Publication & Remote CI Execution:** `.github/workflows/ci.yml` (`backend`, `frontend`, `playwright-e2e`, `docker-build`) passed local equivalents and isolated clean-room clone tests, but remote GitHub Actions execution awaits explicit repository publication approval.
-> 3. **License Selection Approval:** Permissive `MIT`, `Apache-2.0`, `BSD-2-Clause`, and `ISC` dependency compatibility is verified; `LICENSE` creation awaits owner approval (**MIT recommended**).
+> 1. **Full Docker Deployment Unverified (`ISS-010` / `TD-009`):** `docker-compose.prod.yml` and `docker-compose.prod.local.yml` validate cleanly (`exit 0`) and live `nginx:latest` + production `node dist/main` reverse-proxy verification passes on `:8080` (`smoke-docker.mjs --local-nginx`, including `/api/docs` -> `404`), **while full Docker deployment remains unverified** until the complete production stack (`node:22-alpine`, `nginxinc/nginx-unprivileged:1.27-alpine`) builds and runs successfully outside the local Windows Docker Desktop TLS proxy (`http.docker.internal:3128` `x509`).
+> 2. **Remote GitHub Publication & Remote CI Execution:** `.github/workflows/ci.yml` (`backend`, `frontend`, `playwright-e2e`, `docker-build`) passed local equivalents and isolated clean-room clone tests, but remote GitHub Actions execution awaits explicit repository creation and push authorization.
+> 3. **License Selection Approval:** Permissive direct and transitive runtime dependency compatibility is verified (`0` GPL/AGPL/SSPL dependencies); `LICENSE` creation awaits owner approval (**MIT License drafted below for approval**).
 
 ---
 
@@ -16,7 +16,7 @@
 
 SyncSpace has completed Phases 1 through 5 as a full-stack multi-tenant collaborative workspace combining simultaneous Yjs CRDT document editing, live peer carets and Redis presence, durable transactional PostgreSQL persistence, transactional Kanban task boards, threaded discussions with validated `@mentions`, durable real-time notifications, and staged PostgreSQL full-text search.
 
-All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integration, `1` health E2E, and `11` Playwright browser E2E specs run twice consecutively), both static linters/builds (`0` warnings/errors across `105` backend files and `57` frontend files), `60/60` responsive layout checks (`360px`–`1920px`), an isolated clean-room `git clone` build/test, a 50-commit secret/history scan, and local Nginx production reverse-proxy smoke checks pass at release freeze.
+All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integration, `1` health E2E, and `11` Playwright browser E2E specs re-run cleanly after final release-closure config hardening), both static linters/builds (`0` warnings/errors across `105` backend files and `57` frontend files), `60/60` responsive layout checks (`360px`–`1920px`), a 59-commit secret/history scan (`0` leaks), a full transitive lockfile license audit, `37/37` verified README relative links, and local Nginx production reverse-proxy smoke checks pass at release freeze (`1a46288` + final docs closure).
 
 ---
 
@@ -25,14 +25,14 @@ All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integrati
 - **Authentication & Sessions (`F-01`):** Registration, Argon2id hashing + anti-enumeration dummy hash, `15m` in-memory access JWT, SHA-256 rotating `HttpOnly` refresh cookies (`7d`) with reuse family revocation, `CsrfOriginGuard`, `navigator.locks` + `BroadcastChannel` multi-tab coordination, `logout`, `logout-all`, profile & password management.
 - **Workspaces, RBAC & Invitations (`F-02`, `F-03`, `F-04`):** Atomic workspace provisioning, strict `workspaceId` tenant isolation, `OWNER`/`ADMIN`/`EDITOR`/`VIEWER` live PostgreSQL membership enforcement, ownership transfer (`ISS-003`), email-bound SHA-256 shareable invitations with anti-replay/expiry.
 - **Real-Time Collaborative Documents (`F-05`–`F-08`, `F-10`):** Nested workspace document tree (`parentId` cycle prevention), Tiptap v3 editor with URL sanitization, Yjs CRDT binary delta synchronization over authenticated `/collaboration` Socket.IO rooms, Awareness cursors, Redis `90 s` TTL presence hashes, bounded `2 ms / 64` micro-batch group commits, `50`-update compaction, offline reconnect resync, live permission revocation, and generation-bumped version history & restoration.
-- **Kanban Productivity, Comments, Notifications, Search & Activity (`F-09`, `F-11`–`F-15`):** Atomic board provisioning, gapped `1024` task/column ordering, deadlock-free sorted `board_columns FOR UPDATE` moves, `expectedVersion` `409 Conflict` rollback, safe non-empty column migration, real-time `board:event` & `user:<id>` notification sync, threaded document/task `@[Name](uuid)` comments, idempotent `dedupeKey` notifications, paginated activity feeds, staged `search_vector` GIN + `pg_trgm` global `Ctrl/Cmd+K` search, and public landing page (`/`).
+- **Kanban Productivity, Comments, Notifications, Search & Activity (`F-09`, `F-11`–`F-15`):** Atomic board provisioning, gapped `1024` task/column ordering, concurrency-safe sorted `board_columns FOR UPDATE` moves (prevented AB/BA deadlocks in concurrency tests), `expectedVersion` `409 Conflict` rollback, safe non-empty column migration, real-time `board:event` & `user:<id>` notification sync, threaded document/task `@[Name](uuid)` comments, idempotent `dedupeKey` notifications, paginated activity feeds, staged `search_vector` GIN + `pg_trgm` global `Ctrl/Cmd+K` search, and public landing page (`/`).
 
 ---
 
 ## 3. Actual Architecture & Technology Stack ([ARCHITECTURE.md](ARCHITECTURE.md), `DECISIONS/ADR-001`–`ADR-019`)
 
 - **Frontend:** React 19, TypeScript, Vite 8 (Rolldown chunking), Tailwind CSS v4, Lucide Icons, Tiptap v3, Yjs, `@dnd-kit`, Socket.IO Client
-- **Backend:** Node.js 22+, NestJS 11 (CommonJS modular monolith), Socket.IO (`/collaboration`), Prisma 7 (`@prisma/adapter-pg`), Argon2id, Swagger/OpenAPI (`/api/docs`)
+- **Backend:** Node.js (`^20.19.0 || ^22.12.0 || >=24.0.0`, declared in `package.json` `"engines"`, verified on `v24.8.0`), NestJS 11 (CommonJS modular monolith), Socket.IO (`/collaboration`), Prisma 7 (`@prisma/adapter-pg`), Argon2id, Swagger/OpenAPI (`/api/docs` enabled automatically outside production; disabled by default when `NODE_ENV=production` unless `SWAGGER_ENABLED=true`)
 - **Data & Cache:** PostgreSQL 16 (14 normalized tables + 4 versioned migrations), Redis 7 (`5432` & `6380` dev / internal Docker bridge in `docker-compose.prod.yml`)
 - **Infra & QA:** Jest, Supertest, Playwright, Docker (multi-stage non-root `USER node` + `nginx-unprivileged`), Nginx reverse proxy, GitHub Actions CI
 
@@ -49,9 +49,9 @@ All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integrati
 
 - Passwords hashed with Argon2id; refresh & invitation secrets stored exclusively as SHA-256 hashes; refresh reuse revokes the token family cleanly.
 - Backend HTTP guards and WebSocket batch commits verify live PostgreSQL `workspace_members` rows (`CONTENT_WRITE`), session revocations (`logoutAll`, password change), and document archive state immediately.
-- Global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`), `Helmet`, CORS origin checks, `CsrfOriginGuard`, and sanitized `AllExceptionsFilter`.
-- **History & Secrets Scan:** `0` private/cloud keys, `0` non-test credentials, `0` machine paths across all commits.
-- **Open Dependency Advisories (No `--force`):** `backend --omit=dev`: `3 high` (`prisma -> effect`, CLI/migrator stage only `TD-002`); `frontend --omit=dev`: `3 high` (`socket.io-client -> ws`, Node-only; browsers use native `WebSocket` `TD-006`).
+- Global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`), `Helmet`, CORS origin checks, `CsrfOriginGuard`, sanitized `AllExceptionsFilter`, `COOKIE_SECURE=true` + `SWAGGER_ENABLED=false` defaults in `docker-compose.prod.yml` (with explicit localhost-only `docker-compose.prod.local.yml` `COOKIE_SECURE=false`), and in-memory JWT storage reducing persistent exposure vs `localStorage` (without eliminating active-session XSS risk).
+- **History, Assets & Transitive License Scan (59 commits):** `0` private/cloud keys, `0` non-test credentials, `0` real machine paths in code/diffs (`12` PNG screenshots + `architecture.svg` + `demo-walkthrough.webm` verified using strictly seeded `@syncspace.demo` data); transitive lockfile audit across `875` backend (`219` runtime) and `210` frontend (`89` runtime) packages shows `0` GPL/AGPL/SSPL copyleft dependencies (`100%` permissive runtime licenses).
+- **Open Dependency Advisories (No `--force`):** `backend --omit=dev`: `3 high` (`prisma -> effect <=3.22.0`, `GHSA-7589-6fvf-x4pw`, CLI/migrator stage only `TD-002`; `25` all-deps adds `19 moderate` `glob`/`minimatch` dev-tooling + `3 high` dev-only `ws`); `frontend --omit=dev`: `3 high` (`socket.io-client -> ws 8.0.0-8.22.2`, `GHSA-37g9-w4hg-h9qr`, Node-only; browsers use native `WebSocket` `TD-006`).
 
 ---
 
@@ -65,16 +65,17 @@ Measured on Windows 11 (`AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`
 
 ---
 
-## 7. Final Verification Counts ([TEST_REPORT.md](TEST_REPORT.md))
+## 7. Final Release-Closure Verification Counts ([TEST_REPORT.md](TEST_REPORT.md))
 
-- **Backend Lint (`oxlint --type-aware`):** `0` warnings / `0` errors (`105` files)
-- **Frontend Lint (`oxlint`) & Build (`tsc -b && vite build`):** `0` warnings / `0` errors (`57` files), build `1.24 s`
-- **Backend Unit Tests (`npm test`):** **14/14 suites, 54/54 PASSED**
-- **Live PostgreSQL & Redis Integration (`npm run test:integration`):** **9/9 suites, 32/32 PASSED**
-- **Backend Health E2E (`npm run test:e2e`):** **1/1 suite, 1/1 PASSED**
-- **Playwright Multi-Browser E2E (`node scripts/run-e2e.mjs`):** **Run 1: 11/11 PASSED (`1.2 m`) · Run 2: 11/11 PASSED (`57.5 s`)**
+- **Compose Config Validation (`docker-compose.prod.yml` & `docker-compose.prod.local.yml`):** **PASS** (`exit 0`)
+- **Backend Lint (`oxlint --type-aware`):** `0` warnings / `0` errors (`105` files, `471 ms`)
+- **Frontend Lint (`oxlint`) & Build (`tsc -b && vite build`):** `0` warnings / `0` errors (`57` files, `158 ms`), build `1.11 s` (`48` JS chunks)
+- **Backend Unit Tests (`npm test`):** **14/14 suites, 54/54 PASSED** (`4.588 s`)
+- **Live PostgreSQL & Redis Integration (`npm run test:integration`):** **9/9 suites, 32/32 PASSED** (`36.849 s`)
+- **Backend Health E2E (`npm run test:e2e`):** **1/1 suite, 1/1 PASSED** (`3.321 s`)
+- **Playwright Multi-Browser E2E (`node scripts/run-e2e.mjs` post-closure):** **11/11 PASSED (`56.3 s`)** *(following two consecutive Phase 5 runs `11/11` in `1.2 m` and `57.5 s`)*
 - **Total Verified Automated Tests:** **98 / 98 PASSED (`0` skipped)**
-- **Additional Checks:** Clean-room isolated `git clone` build/test (`CLEAN_ROOM_RESULT=PASS`), `60/60` zero-overflow responsive viewport audit (`360px`–`1920px`), `smoke-docker.mjs --local-nginx` (`status: PASS`).
+- **Additional Checks:** Clean-room isolated `git clone` build/test (`CLEAN_ROOM_RESULT=PASS` at Phase 5 baseline), `60/60` zero-overflow responsive viewport audit (`360px`–`1920px`), `smoke-docker.mjs --local-nginx` (`status: PASS`, including `GET /api/docs` -> `404`), `37/37` `README.md` relative links (`0` broken).
 
 ---
 
@@ -92,4 +93,39 @@ Measured on Windows 11 (`AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`
 - **Phase Milestone Commits (`git log --oneline`):**
   - Phase 3 Complete: `5d13d0b`
   - Phase 4 Optimization, Audit & Acceptance: `1ad5fbc`, `7f8e601`, `d8e7533`, `6f231c7`, `0301e94`, `e20f450`, `fea8eb3`, `511214c`, `1bdfdb7`, `3009531`, `456092a`
-  - Phase 5 Review, Demo, Landing, Responsive Polish, Assets, README & Portfolio Package: `4efa922`, `857a920`, `09ca178`, `c56c36c`, `e820084`, `4d01849`, `d4468fa`, plus final `docs(release)` commit.
+  - Phase 5 Review, Demo, Landing, Responsive Polish, Assets, README & Portfolio Package: `4efa922`, `857a920`, `09ca178`, `c56c36c`, `e820084`, `4d01849`, `d4468fa`, `b22846d`
+  - Final Release-Closure Hardening & Handover: `1a46288` + final `docs(release)` commit (development frozen thereafter pending owner authorization).
+
+---
+
+## 10. GitHub Publication Metadata & Proposed MIT License (For Owner Approval)
+
+### Suggested GitHub Repository Settings (Not Pushed Without Authorization)
+- **Repository Name:** `syncspace`
+- **Description:** `Real-time collaborative workspace with CRDT synchronization, durable group commits, transactional task management, and indexed PostgreSQL search.`
+- **Topics:** `typescript`, `react`, `nestjs`, `postgresql`, `redis`, `websocket`, `yjs`, `crdt`, `collaboration`, `kanban`, `full-stack`, `docker`
+
+### Proposed MIT License Text (`LICENSE` Not Created Until Approved)
+```text
+MIT License
+
+Copyright (c) 2026 SyncSpace Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

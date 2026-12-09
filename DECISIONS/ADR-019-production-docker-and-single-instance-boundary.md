@@ -20,7 +20,7 @@ Phase 4 required (a) hardening SyncSpace for reproducible production-like contai
    - `migrator` stage runs `npx prisma migrate deploy --config prisma7.config.ts` and exits cleanly before `backend` starts, keeping Prisma CLI dev dependencies (`TD-002`) out of the runtime container.
    - `backend` (`runner`) runs strictly `npm ci --omit=dev` compiled `dist/main` as `USER node` with Node `fetch` `HEALTHCHECK`.
    - `frontend` (`nginxinc/nginx-unprivileged:1.27-alpine`) listens on non-root port `8080`, serves immutable static assets, proxies `/api/` and `/socket.io/` (HTTP/1.1 Upgrade) to `backend:3001`, and applies security headers.
-   - Added `COOKIE_SECURE` env override (`auth.controller.ts`) and relative `WS_URL` normalization (`workspace-socket.ts`, `yjs-socket-provider.ts`) so same-origin HTTP `localhost:8080` verification works cleanly while preserving `Secure` cookie defaults when `NODE_ENV=production` behind TLS.
+   - `docker-compose.prod.yml` enforces `COOKIE_SECURE=true` and `SWAGGER_ENABLED=false` by default (Swagger `/api/docs` disabled when `NODE_ENV=production` unless `SWAGGER_ENABLED=true`). `docker-compose.prod.local.yml` supplies an explicit localhost-only override (`COOKIE_SECURE=false`) for HTTP `localhost:8080` smoke checks, while relative `WS_URL` normalization (`workspace-socket.ts`, `yjs-socket-provider.ts`) keeps same-origin proxying intact.
 2. **Explicit Single-Instance Collaboration Boundary (`P4-16`):** Confirmed and documented (`ARCHITECTURE.md §7.3`, `TD-005`) that SyncSpace's `DocumentRoomManager` requires a single authoritative backend instance (`209.6` ups across 50 editors at `~217 MB` RSS) unless document-affinity routing or distributed lease locking is built.
 
 ## Reason for Selection
@@ -35,7 +35,7 @@ Shipping multi-instance Socket.IO adapters without distributed `Y.Doc` ownership
 ## Disadvantages
 
 - Scaling beyond one backend node remains blocked until `@socket.io/redis-adapter` + document-affinity routing/leases + Redis Throttler storage (`TD-004`, `TD-005`) are implemented.
-- Local Windows Docker Engine proxy (`http.docker.internal:3128`) currently fails TLS verification (`auth.docker.io` x509) when pulling uncached `node:22-alpine` / `nginx-unprivileged:1.27-alpine` (`TD-009`), leaving multi-stage image pulls to CI (`ci.yml`) or hosts with Docker Hub CA trust.
+- Local Windows Docker Engine proxy (`http.docker.internal:3128`) currently fails TLS verification (`auth.docker.io` x509) when pulling uncached `node:22-alpine` / `nginx-unprivileged:1.27-alpine` (`TD-009`), leaving **full Docker deployment unverified** until built and executed cleanly on Linux CI (`ci.yml`) or a host with Docker Hub CA trust.
 
 ## Trade-offs
 
@@ -44,7 +44,7 @@ Trades horizontal stateless backend elasticity for strict single-writer `Y.Doc` 
 ## Consequences
 
 - Deployments must run `backend` at `replicas: 1` behind Nginx (`docker-compose.prod.yml`).
-- Set `COOKIE_SECURE=true` (or omit when `NODE_ENV=production`) in TLS-terminated production deployments; set `COOKIE_SECURE=false` only for plain HTTP `localhost` verification.
+- Production `docker-compose.prod.yml` defaults `COOKIE_SECURE=true` and `SWAGGER_ENABLED=false`; pair it with `-f docker-compose.prod.local.yml` only for plain HTTP `localhost:8080` smoke verification.
 
 ## Conditions Under Which This Decision Should Be Reconsidered
 

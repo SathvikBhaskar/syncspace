@@ -123,8 +123,8 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 ## Pending Work & Known Blockers
 
-- **Phases 1–5 Feature & Release Prep Complete:** All application workflows, optimizations, audit, demo seed, UI/responsive polish, screenshots, and interview/portfolio materials verified.
+- **Phases 1–5 Feature & Release Closure Complete (Development Frozen):** All application workflows, optimizations, release config hardening (`1a46288`: `COOKIE_SECURE=true`, `SWAGGER_ENABLED=false`, `docker-compose.prod.local.yml`, unified Node `"engines": "^20.19.0 || ^22.12.0 || >=24.0.0"`), 59-commit history scan, transitive lockfile license audit, demo seed, UI/responsive polish, screenshots, and interview/portfolio materials verified (`98/98` tests passing post-closure).
 - **External / Owner-Approval Conditions (`CONDITIONAL PASS`):**
-  1. `P5-01` / `ISS-010` / `TD-009`: Local Windows Docker Desktop proxy TLS (`x509` on `auth.docker.io`) blocks external base-image builds locally (`docker compose -f docker-compose.prod.yml config` and `smoke-docker.mjs --local-nginx` passed).
-  2. Remote GitHub repository creation/push & live GitHub Actions execution (including `docker-build` on Linux runners) pending explicit owner authorization.
-  3. Formal `LICENSE` file creation pending owner selection approval (**MIT License recommended**).
+  1. `P5-01` / `ISS-010` / `TD-009`: **Full Docker deployment remains unverified** because local Windows Docker Desktop proxy TLS (`x509` on `auth.docker.io`) blocks pulling uncached `node:22-alpine` / `nginx-unprivileged` base images locally (`docker compose` configs and `smoke-docker.mjs --local-nginx` incl. `/api/docs -> 404` passed).
+  2. Remote GitHub repository creation/push & live GitHub Actions execution (including full Linux Docker stack verification) pending explicit owner authorization.
+  3. Formal `LICENSE` file creation pending owner approval (MIT License text drafted in `FINAL_REPORT.md §10`).

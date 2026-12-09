@@ -2,7 +2,7 @@
 
 SyncSpace is a full-stack multi-tenant team workspace combining **simultaneous CRDT rich-text document editing**, **concurrency-safe Kanban boards**, **live presence**, **threaded discussions with validated `@mentions`**, **persistent real-time notifications**, and **PostgreSQL full-text search**. Built as a portfolio engineering project focused on durability, live authorization, concurrency safety, and measured performance rather than UI scaffolding.
 
-> **Suggested GitHub Metadata:** Repository `syncspace` · Description: *"Real-time collaborative workspace featuring CRDT-based document editing, transactional Kanban boards, secure multi-tenant architecture and optimized PostgreSQL search."* · Topics: `typescript`, `react`, `nestjs`, `postgresql`, `redis`, `websocket`, `yjs`, `crdt`, `collaboration`, `kanban`, `full-stack`, `docker`
+> **Suggested GitHub Metadata:** Repository `syncspace` · Description: *"Real-time collaborative workspace with CRDT synchronization, durable group commits, transactional task management, and indexed PostgreSQL search."* · Topics: `typescript`, `react`, `nestjs`, `postgresql`, `redis`, `websocket`, `yjs`, `crdt`, `collaboration`, `kanban`, `full-stack`, `docker`
 
 ![SyncSpace Workspace Dashboard](docs/assets/workspace-dashboard.png)
 
@@ -51,7 +51,7 @@ A genuine `23.6 s` multi-user Playwright walkthrough recording is available at [
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite 8 (Rolldown), Tailwind CSS v4, Lucide Icons, Tiptap v3, Yjs, `@dnd-kit`, Socket.IO Client
-- **Backend:** Node.js 22+, NestJS 11, Socket.IO, Prisma 7 (`@prisma/adapter-pg`), Argon2id, Swagger/OpenAPI
+- **Backend:** Node.js (`^20.19.0 || ^22.12.0 || >=24.0.0`, verified on `v24.8.0`), NestJS 11, Socket.IO, Prisma 7 (`@prisma/adapter-pg`), Argon2id, Swagger/OpenAPI (dev-enabled, disabled in prod by default)
 - **Data & Cache:** PostgreSQL 16 (`search_vector` GIN + `pg_trgm`), Redis 7
 - **Testing & Delivery:** Jest, Supertest, Playwright, Docker (multi-stage non-root), Nginx reverse proxy, GitHub Actions
 
@@ -76,7 +76,7 @@ A genuine `23.6 s` multi-user Playwright walkthrough recording is available at [
 ## Local Installation & Demonstration Setup
 
 ### Prerequisites
-- Node.js `>= 22`, npm, and Docker Desktop / Docker Engine
+- Node.js `^20.19.0 || ^22.12.0 || >=24.0.0` (verified on `v24.8.0`), npm, and Docker Desktop / Docker Engine
 
 ### 1. Start Infrastructure & Install Dependencies
 
@@ -143,8 +143,11 @@ node scripts/profile-search.mjs
 node scripts/benchmark-phase4-search.mjs
 node scripts/profile-frontend.mjs
 
-# Production-like Nginx reverse-proxy smoke test (or full docker-compose.prod.yml on hosts with Hub CA trust)
+# Production-like Nginx reverse-proxy smoke test (local HTTP simulation)
 node scripts/smoke-docker.mjs --local-nginx
+
+# Full multi-container isolated verification stack (hosts with direct Docker Hub CA trust; use docker-compose.prod.local.yml only on plain HTTP localhost)
+docker compose -p syncspace-prod-verify -f docker-compose.prod.yml -f docker-compose.prod.local.yml up -d --build
 ```
 
 Latest verified test and benchmark logs are maintained in [`TEST_REPORT.md`](TEST_REPORT.md) and [`BENCHMARKS.md`](BENCHMARKS.md).
@@ -153,10 +156,10 @@ Latest verified test and benchmark logs are maintained in [`TEST_REPORT.md`](TES
 
 ## Security & Known Limitations
 
-- **Security Architecture ([SECURITY.md](SECURITY.md), [FINAL_CODE_REVIEW.md](FINAL_CODE_REVIEW.md)):** Passwords use Argon2id; refresh tokens store SHA-256 hashes with atomic rotation and reuse family revocation; cookie refresh/logout require `X-Requested-With: SyncSpace` + origin validation (`CsrfOriginGuard`); workspace authorization and WebSocket commits query PostgreSQL live; repository history scanned cleanly across all commits (`0` leaked keys/credentials or machine paths). Production TLS hosts must keep `COOKIE_SECURE=true` (only local HTTP verification sets `COOKIE_SECURE=false`).
+- **Security Architecture ([SECURITY.md](SECURITY.md), [FINAL_CODE_REVIEW.md](FINAL_CODE_REVIEW.md)):** Passwords use Argon2id; refresh tokens store SHA-256 hashes with atomic rotation and reuse family revocation; keeping the short-lived access JWT in JS memory reduces persistent token exposure compared to `localStorage` (without eliminating active-session XSS risk), paired with `HttpOnly` refresh cookies + `CsrfOriginGuard` (`X-Requested-With: SyncSpace`); workspace authorization and WebSocket commits query PostgreSQL live; repository history scanned cleanly across all commits (`0` leaked keys/credentials or machine paths). Production `docker-compose.prod.yml` defaults `COOKIE_SECURE=true` and `SWAGGER_ENABLED=false` (use `docker-compose.prod.local.yml` strictly for unencrypted `http://localhost:8080` smoke checks).
 - **Open Upstream Advisories:** `backend` (`npm audit --omit=dev`: `3 high` CLI-only `prisma -> effect` `TD-002`, excluded from runtime `runner` image) and `frontend` (`3 high` optional Node `socket.io-client -> ws` `TD-006`, browser uses native `WebSocket`). No `npm audit fix --force` downgrades applied.
 - **Single-Instance Collaboration Boundary (`P4-16` / `TD-005`):** `DocumentRoomManager` maintains authoritative `Y.Doc` rooms in single-process memory; running multiple backend replicas requires adding sticky document-affinity routing or Redis Streams + `@socket.io/redis-adapter`.
-- **Docker Hub Proxy Blocker (`ISS-010` / `TD-009`):** `docker-compose.prod.yml` validates cleanly and `smoke-docker.mjs --local-nginx` passes on `:8080`, while full `docker compose up --build` pulling uncached `node:22-alpine` / `nginxinc/nginx-unprivileged` images fails behind this host's Docker Desktop TLS proxy (`x509`). Multi-stage builds are defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for clean Linux CI execution once published.
+- **Full Docker Deployment Unverified (`ISS-010` / `TD-009`):** `docker-compose.prod.yml` and `docker-compose.prod.local.yml` validate cleanly and `smoke-docker.mjs --local-nginx` verifies Nginx/SPA/API/WS parity on `:8080`, **however full Docker deployment is unverified** until the complete production stack (`node:22-alpine` / `nginxinc/nginx-unprivileged:1.27-alpine`) builds and runs end-to-end without the local Docker Desktop TLS proxy error (`x509`). Multi-stage builds are defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for clean Linux CI execution once published.
 - **Remote CI & Deferred Features:** `.github/workflows/ci.yml` is verified locally; remote GitHub Actions execution is pending authorized repository push. File attachments (`F-16`) and Yjs selection-anchored inline comments remain deferred.
 
 ---
