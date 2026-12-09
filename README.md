@@ -129,9 +129,7 @@ cd .. && node scripts/run-e2e.mjs
 ### Repository Documentation
 
 - **Core Specs & Audit Logs:** [ARCHITECTURE.md](ARCHITECTURE.md) · [SECURITY.md](SECURITY.md) · [DEPLOYMENT.md](DEPLOYMENT.md) · [TEST_REPORT.md](TEST_REPORT.md) · [FAILURE_LOG.md](FAILURE_LOG.md) · [CHANGELOG.md](CHANGELOG.md)
-- **Engineering Details (`docs/engineering/`):** [API_REFERENCE.md](docs/engineering/API_REFERENCE.md) · [DATABASE_DESIGN.md](docs/engineering/DATABASE_DESIGN.md) · [BENCHMARKS.md](docs/engineering/BENCHMARKS.md) · [PERFORMANCE_REPORT.md](docs/engineering/PERFORMANCE_REPORT.md) · [TECHNICAL_DEBT.md](docs/engineering/TECHNICAL_DEBT.md) · [FEATURE_MATRIX.md](docs/engineering/FEATURE_MATRIX.md)
-- **Acceptance & Reviews (`docs/reports/`):** [FINAL_REPORT.md](docs/reports/FINAL_REPORT.md) · [FINAL_CODE_REVIEW.md](docs/reports/FINAL_CODE_REVIEW.md) · [UI_REVIEW.md](docs/reports/UI_REVIEW.md) · [Phase 1–5 Acceptance Reports](docs/reports/PHASE_5_ACCEPTANCE_REPORT.md)
-- **Process & Study Guides (`docs/process/`):** [ROADMAP.md](docs/process/ROADMAP.md) · [PROJECT_STATUS.md](docs/process/PROJECT_STATUS.md) · [INTERVIEW_PREPARATION.md](docs/process/INTERVIEW_PREPARATION.md) · [CODEBASE_TOUR.md](docs/process/CODEBASE_TOUR.md)
+- **Engineering Details (`docs/engineering/`):** [API_REFERENCE.md](docs/engineering/API_REFERENCE.md) · [DATABASE_DESIGN.md](docs/engineering/DATABASE_DESIGN.md) · [BENCHMARKS.md](docs/engineering/BENCHMARKS.md) · [PERFORMANCE_REPORT.md](docs/engineering/PERFORMANCE_REPORT.md) · [TECHNICAL_DEBT.md](docs/engineering/TECHNICAL_DEBT.md) · [Architecture Decisions (`DECISIONS/`)](DECISIONS/ADR-019-production-docker-and-single-instance-boundary.md)
 
 ## License
 
