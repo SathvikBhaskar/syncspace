@@ -264,7 +264,7 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Alternative Solutions Considered:** Disabling TLS verification or switching Dockerfiles to unrelated cached project images (rejected — insecure and unportable). Kept genuine multi-stage non-root Dockerfiles intact and verified runtime proxy/bundle parity via cached `nginx:latest` + production backend (`smoke-docker.mjs --local-nginx`), while keeping full `docker build` verification in `.github/workflows/ci.yml`.
 - **Fix Implemented:** Documented honest environment boundary in `TECHNICAL_DEBT.md` (`TD-009`), `DEPLOYMENT.md`, `ROADMAP.md`, and `PHASE_4_ACCEPTANCE_REPORT.md`; live `nginx.conf` + production build verification passed all smoke checks (`status: PASS`).
 - **Regression Tests Added:** `scripts/smoke-docker.mjs` (both default Compose target mode and `--local-nginx` mode) + `.github/workflows/ci.yml` `docker-build` job.
-- **Current Resolution Status:** OPEN (Host Environment Blocker; Reverse-Proxy & Bundle Runtime Verified)
+- **Current Resolution Status:** RESOLVED IN CI (Verified on `ubuntu-latest` GitHub Actions run `48267188033`; local Windows Docker Desktop proxy quirk remains host-only)
 
 ---
 

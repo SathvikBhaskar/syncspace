@@ -104,7 +104,7 @@ node scripts/profile-frontend.mjs
 
 ## Production-Like Container & Nginx Proxy Verification (`docker-compose.prod.yml`)
 
-`docker-compose.prod.yml` isolates PostgreSQL 16 and Redis 7 on `networks: [internal]` (`internal: true`, zero host-exposed database/cache ports), runs Prisma migrations inside a dedicated `migrator` stage (`npx prisma migrate deploy --config prisma7.config.ts`), runs NestJS strictly as non-root `USER node` with `COOKIE_SECURE=true` and `SWAGGER_ENABLED=false` by default, and serves the static React/Vite SPA + `/api/` + `/socket.io/` proxy through `nginxinc/nginx-unprivileged` on port `8080`. Note: **full Docker deployment is unverified** locally until the complete production stack builds and runs successfully outside the host Docker Desktop TLS proxy (`ISS-010` / `TD-009`).
+`docker-compose.prod.yml` isolates PostgreSQL 16 and Redis 7 on `networks: [internal]` (`internal: true`, zero host-exposed database/cache ports), runs Prisma migrations inside a dedicated `migrator` stage (`npx prisma migrate deploy --config prisma7.config.ts`), runs NestJS strictly as non-root `USER node` with `COOKIE_SECURE=true` and `SWAGGER_ENABLED=false` by default, and serves the static React/Vite SPA + `/api/` + `/socket.io/` proxy through `nginxinc/nginx-unprivileged` on port `8080`. Verified end-to-end on clean Linux CI runners (`ubuntu-latest`, [`48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033/job/148175502454)), including multi-stage container builds, `migrator` exit `0`, zero published DB/Redis ports, non-root UIDs, `/api/docs -> 404`, no auto-seeded demo credentials (`401`), auth/refresh cookies, Kanban move, Socket.IO Yjs ACK, search freshness, container restart, and post-restart DB persistence. On local Windows hosts behind a Docker Desktop proxy (`ISS-010` / `TD-009`), use `--local-nginx` or run Compose against a host with Docker Hub CA trust.
 
 ```bash
 # Validate Compose syntax (production defaults + localhost HTTP smoke override)
@@ -139,8 +139,8 @@ Evaluated strict `₹0` hosted deployment options against SyncSpace's concrete a
 
 ## CI/CD
 
-- GitHub Actions workflow in `.github/workflows/ci.yml` defines four jobs: `backend` (lint, build, Prisma 7 generate/migrate, unit, integration, e2e, `npm audit --omit=dev`), `frontend` (lint, typecheck/build, audit), `playwright-e2e` (full 11-test `node scripts/run-e2e.mjs` with PostgreSQL + Redis service containers), and `docker-build` (`docker compose -f docker-compose.prod.yml config --quiet`, `docker-compose.prod.local.yml` config check, and multi-stage `docker build` checks).
-- Because this repository is currently local-only (not pushed to GitHub), CI workflows have been validated locally rather than executed on GitHub-hosted runners (`P5-01`).
+- GitHub Actions workflow in `.github/workflows/ci.yml` defines four jobs: `backend` (lint, build, Prisma 7 generate/migrate, unit, integration, e2e, `npm audit --omit=dev`), `frontend` (lint, typecheck/build, audit), `playwright-e2e` (full 11-test `node scripts/run-e2e.mjs` with PostgreSQL + Redis service containers), and `docker-build` (`docker compose` syntax check, full `docker-compose.prod.yml` + `docker-compose.prod.local.yml` `up -d --build`, `migrator` & non-root checks, and full `smoke-docker.mjs --compose-project syncspace-ci-prod` restart recovery).
+- Verified live on GitHub Actions (`SyncSpace CI #4`, [`48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033)): all 4 jobs **PASSED** on `ubuntu-latest`.
 
 ## Troubleshooting
 

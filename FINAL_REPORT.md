@@ -1,14 +1,16 @@
-# SyncSpace — Final Engineering Acceptance Report (`1.0.0-rc1`)
+# SyncSpace — Final Engineering Acceptance Report (`v1.0.0`)
 
 - **Project:** SyncSpace — Real-Time Collaborative Workspace
 - **Completion Date:** 2026-12-09
-- **Release Tag Candidate:** `1.0.0-rc1`
-- **Final Acceptance Verdict:** **CONDITIONAL PASS**
+- **Release Tag:** `v1.0.0`
+- **GitHub Repository:** [`https://github.com/SathvikBhaskar/syncspace`](https://github.com/SathvikBhaskar/syncspace)
+- **Live Passing CI Run (`SyncSpace CI #4`, commit `3de26b8`):** [`https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033)
+- **Final Acceptance Verdict:** **PASS** *(All mandatory engineering, security, MIT `LICENSE` creation, GitHub publication, clean Linux CI execution, 11-test Playwright E2E, and full production Docker Compose stack + restart-recovery requirements verified. Two environment/UI notes are recorded transparently below: `TD-009` remains a local Windows host proxy quirk only, and GitHub web About description/topics require an interactive owner login since `gh` CLI is unauthenticated on this machine.)*
 
-> **Unmet Conditions Explaining `CONDITIONAL PASS` (External Host & Owner-Authorization Only):**
-> 1. **Full Docker Deployment Unverified (`ISS-010` / `TD-009`):** `docker-compose.prod.yml` and `docker-compose.prod.local.yml` validate cleanly (`exit 0`) and live `nginx:latest` + production `node dist/main` reverse-proxy verification passes on `:8080` (`smoke-docker.mjs --local-nginx`, including `/api/docs` -> `404`), **while full Docker deployment remains unverified** until the complete production stack (`node:22-alpine`, `nginxinc/nginx-unprivileged:1.27-alpine`) builds and runs successfully outside the local Windows Docker Desktop TLS proxy (`http.docker.internal:3128` `x509`).
-> 2. **Remote GitHub Publication & Remote CI Execution:** `.github/workflows/ci.yml` (`backend`, `frontend`, `playwright-e2e`, `docker-build`) passed local equivalents and isolated clean-room clone tests, but remote GitHub Actions execution awaits explicit repository creation and push authorization.
-> 3. **License Selection Approval:** Permissive direct and transitive runtime dependency compatibility is verified (`0` GPL/AGPL/SSPL dependencies); `LICENSE` creation awaits owner approval (**MIT License drafted below for approval**).
+> **Verification & Remaining Admin Note:**
+> 1. **Full Docker Compose Verification (`ISS-010` / `TD-009` Resolved in CI):** Multi-stage container builds (`backend/Dockerfile`, `frontend/Dockerfile`), `migrator` (`exit 0`), internal Postgres/Redis network isolation (`0` published host ports), non-root `backend`/`frontend` UIDs, Nginx proxy (`/api/docs -> 404`), no auto-seeded demo credentials (`401`), auth/refresh cookies, Kanban move, Socket.IO Yjs ACK, PostgreSQL FTS freshness, container restart, and post-restart DB persistence ALL **PASSED** on clean Linux runner `ubuntu-latest` in run [`48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033/job/148175502454).
+> 2. **MIT License Published:** Added [LICENSE](LICENSE) (`Copyright (c) 2026 SathvikBhaskar`) and updated `backend/package.json`, `frontend/package.json`, and `README.md`.
+> 3. **GitHub UI About Metadata:** Because `gh` CLI is not logged in locally, About description & topics remain to be pasted in GitHub Repo Settings using Section 10 below (or via `gh auth login`).
 
 ---
 
@@ -16,7 +18,7 @@
 
 SyncSpace has completed Phases 1 through 5 as a full-stack multi-tenant collaborative workspace combining simultaneous Yjs CRDT document editing, live peer carets and Redis presence, durable transactional PostgreSQL persistence, transactional Kanban task boards, threaded discussions with validated `@mentions`, durable real-time notifications, and staged PostgreSQL full-text search.
 
-All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integration, `1` health E2E, and `11` Playwright browser E2E specs re-run cleanly after final release-closure config hardening), both static linters/builds (`0` warnings/errors across `105` backend files and `57` frontend files), `60/60` responsive layout checks (`360px`–`1920px`), a 59-commit secret/history scan (`0` leaks), a full transitive lockfile license audit, `37/37` verified README relative links, and local Nginx production reverse-proxy smoke checks pass at release freeze (`1a46288` + final docs closure).
+All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integration, `1` health E2E, and `11` Playwright browser E2E specs), static linters/builds (`0` warnings/errors across `105` backend files and `57` frontend files), `60/60` responsive layout checks (`360px`–`1920px`), full Git history secret/path scans (`0` leaks), full transitive lockfile license audit, `38/38` verified README relative links, GitHub raw asset checks (`200 OK`), live GitHub Actions `ubuntu-latest` CI across all 4 jobs ([`48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033)), and full multi-container Docker Compose stack + restart-recovery checks pass at release `v1.0.0`.
 
 ---
 
@@ -75,14 +77,19 @@ Measured on Windows 11 (`AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`
 - **Backend Health E2E (`npm run test:e2e`):** **1/1 suite, 1/1 PASSED** (`3.321 s`)
 - **Playwright Multi-Browser E2E (`node scripts/run-e2e.mjs` post-closure):** **11/11 PASSED (`56.3 s`)** *(following two consecutive Phase 5 runs `11/11` in `1.2 m` and `57.5 s`)*
 - **Total Verified Automated Tests:** **98 / 98 PASSED (`0` skipped)**
-- **Additional Checks:** Clean-room isolated `git clone` build/test (`CLEAN_ROOM_RESULT=PASS` at Phase 5 baseline), `60/60` zero-overflow responsive viewport audit (`360px`–`1920px`), `smoke-docker.mjs --local-nginx` (`status: PASS`, including `GET /api/docs` -> `404`), `37/37` `README.md` relative links (`0` broken).
+- **GitHub Actions Remote CI (`SyncSpace CI #4`, [`48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033)):**
+  - `Backend Lint, Build, Tests & Audit`: **SUCCESS**
+  - `Frontend Lint, Typecheck, Build & Audit`: **SUCCESS**
+  - `Playwright Browser End-to-End Suite`: **SUCCESS**
+  - `Docker Compose & Multi-Stage Production Stack Verification`: **SUCCESS** (`docker compose up -d --build`, `migrator` exit `0`, zero published Postgres/Redis host ports, non-root `backend`/`frontend` UIDs, `/api/docs -> 404`, no auto-seeded demo account `401`, auth + refresh cookies, Kanban move, Socket.IO Yjs ACK, PG search freshness, container restart, and post-restart DB persistence)
+- **Additional Checks:** Clean-room isolated `git clone` build/test (`CLEAN_ROOM_RESULT=PASS`), `60/60` zero-overflow responsive viewport audit (`360px`–`1920px`), `38/38` `README.md` relative links (`0` broken), and GitHub raw asset `HEAD` checks (`README.md`, `LICENSE`, screenshots, `architecture.svg`, `demo-walkthrough.webm` -> `200 OK`).
 
 ---
 
 ## 8. Engineering Failures (`ISS-001`–`ISS-010`), Technical Debt & Scope Boundaries
 
-- **Resolved Engineering Issues ([FAILURE_LOG.md](FAILURE_LOG.md)):** `ISS-001` (NestJS 12 ESM vs CJS Jest mismatch), `ISS-002` (transaction rollback swallowed `EXPIRED`), `ISS-003` (`READ COMMITTED` transferOwnership race), `ISS-004` (`handleConnection` async WS auth race), `ISS-005`/`ISS-006` (offline disconnect + orphaned `pendingAckIds`), `ISS-007` (Windows undrained stdio pipe deadlock), `ISS-008` (PG 16 unquoted `ts_headline` options), `ISS-009` (HTML `autoFocus` stole focus prior to `useFocusTrap`).
-- **Open Environment Blocker:** `ISS-010` / `TD-009` (Docker Desktop proxy `http.docker.internal:3128` x509 error on `auth.docker.io`).
+- **Resolved Engineering Issues ([FAILURE_LOG.md](FAILURE_LOG.md)):** `ISS-001` (NestJS 12 ESM vs CJS Jest mismatch), `ISS-002` (transaction rollback swallowed `EXPIRED`), `ISS-003` (`READ COMMITTED` transferOwnership race), `ISS-004` (`handleConnection` async WS auth race), `ISS-005`/`ISS-006` (offline disconnect + orphaned `pendingAckIds`), `ISS-007` (Windows undrained stdio pipe deadlock), `ISS-008` (PG 16 unquoted `ts_headline` options), `ISS-009` (HTML `autoFocus` stole focus prior to `useFocusTrap`), `ISS-011` (`npm@10` vs `npm@11` backend lockfile sync on Node 22 CI), `ISS-012` (`smoke-docker.mjs` post-restart board task assertion).
+- **Environment Note:** `ISS-010` / `TD-009` (Windows host Docker Desktop proxy `http.docker.internal:3128` x509 error on `auth.docker.io` remains a local host proxy quirk; full production Docker builds & stack persistence verified cleanly on GitHub Actions `ubuntu-latest`).
 - **Open Technical Debt & Deferred Scope ([TECHNICAL_DEBT.md](TECHNICAL_DEBT.md)):** `TD-001` (`REDIS_PORT=6380`), `TD-002` (`prisma -> effect`), `TD-004`/`TD-005` (single-instance Node collaboration/throttler boundary `P4-16`), `TD-006` (`socket.io-client -> ws`), plus deferred `F-16` file attachments and selection-anchored Yjs inline comments.
 
 ---
@@ -94,38 +101,13 @@ Measured on Windows 11 (`AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`
   - Phase 3 Complete: `5d13d0b`
   - Phase 4 Optimization, Audit & Acceptance: `1ad5fbc`, `7f8e601`, `d8e7533`, `6f231c7`, `0301e94`, `e20f450`, `fea8eb3`, `511214c`, `1bdfdb7`, `3009531`, `456092a`
   - Phase 5 Review, Demo, Landing, Responsive Polish, Assets, README & Portfolio Package: `4efa922`, `857a920`, `09ca178`, `c56c36c`, `e820084`, `4d01849`, `d4468fa`, `b22846d`
-  - Final Release-Closure Hardening & Handover: `1a46288` + final `docs(release)` commit (development frozen thereafter pending owner authorization).
+  - Final Release-Closure, Publication, CI Fixes & `v1.0.0` Release: `1a46288`, `575a078`, `781fc3a`, `6c89430`, `8f0ff2e`, `3de26b8`, plus final report update commit & `v1.0.0` tag (development frozen).
 
 ---
 
-## 10. GitHub Publication Metadata & Proposed MIT License (For Owner Approval)
+## 10. Published GitHub Repository & License Status
 
-### Suggested GitHub Repository Settings (Not Pushed Without Authorization)
-- **Repository Name:** `syncspace`
-- **Description:** `Real-time collaborative workspace with CRDT synchronization, durable group commits, transactional task management, and indexed PostgreSQL search.`
+- **Repository URL:** [`https://github.com/SathvikBhaskar/syncspace`](https://github.com/SathvikBhaskar/syncspace)
+- **License File:** Published at [`LICENSE`](LICENSE) (MIT License, `Copyright (c) 2026 SathvikBhaskar`)
+- **About Description (for GitHub Repo Settings UI if applying manually without `gh` CLI):** `Real-time collaborative workspace with CRDT synchronization, durable group commits, transactional task management, and indexed PostgreSQL search.`
 - **Topics:** `typescript`, `react`, `nestjs`, `postgresql`, `redis`, `websocket`, `yjs`, `crdt`, `collaboration`, `kanban`, `full-stack`, `docker`
-
-### Proposed MIT License Text (`LICENSE` Not Created Until Approved)
-```text
-MIT License
-
-Copyright (c) 2026 SyncSpace Contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```

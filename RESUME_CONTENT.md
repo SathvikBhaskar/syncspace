@@ -4,8 +4,9 @@
 
 ## Links Placeholders
 
-- **Repository:** `<GitHub URL — pending authorized publication>`
-- **Walkthrough Demo:** `<Demo Link / local docs/assets/demo-walkthrough.webm>`
+- **Repository:** [`https://github.com/SathvikBhaskar/syncspace`](https://github.com/SathvikBhaskar/syncspace)
+- **CI Run (`v1.0.0`):** [`https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033)
+- **Walkthrough Demo:** [`docs/assets/demo-walkthrough.webm`](https://github.com/SathvikBhaskar/syncspace/blob/main/docs/assets/demo-walkthrough.webm)
 
 ## Technology Stack
 

@@ -1,7 +1,7 @@
 # SyncSpace — Portfolio Integration Content (`P5-12`)
 
 - **Project Title:** SyncSpace — Real-Time Collaborative Workspace
-- **Links:** GitHub (`<Pending authorized publication>`) · Walkthrough Video (`docs/assets/demo-walkthrough.webm`)
+- **Links:** GitHub ([`https://github.com/SathvikBhaskar/syncspace`](https://github.com/SathvikBhaskar/syncspace)) · Walkthrough Video ([`docs/assets/demo-walkthrough.webm`](https://github.com/SathvikBhaskar/syncspace/blob/main/docs/assets/demo-walkthrough.webm)) · CI Run ([`48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033))
 - **Technology Tags:** `TypeScript`, `React 19`, `NestJS 11`, `PostgreSQL 16`, `Prisma 7`, `Redis 7`, `Socket.IO`, `Yjs`, `Tiptap`, `@dnd-kit`, `Tailwind CSS`, `Playwright`, `Jest`, `Docker`, `Nginx`, `GitHub Actions`
 
 ## Short Description
@@ -41,4 +41,4 @@ SyncSpace bridges collaborative document editing and structured project tracking
 
 - All latency metrics come from local Windows/Docker loopback benchmarks (`Ryzen 5 5600H`), and repeated `50`-editor client loopback (`258.20 ms` p50) remained above the aspirational `< 100 ms` target (`2`-editor window also adds `+18.58 ms` over sequential writes).
 - Collaboration runs on a **single authoritative backend instance** (`P4-16` / `TD-005`) rather than multi-node Yjs sharding.
-- Multi-stage container builds (`backend/Dockerfile`, `frontend/Dockerfile`) and **full Docker deployment remain unverified** on this local host due to Docker Desktop's TLS proxy error (`TD-009`), leaving full Docker Compose stack verification queued in `.github/workflows/ci.yml` for Linux CI runners once published (same-origin Nginx proxy + production Node runtime parity passed via `smoke-docker.mjs --local-nginx`).
+- Full multi-stage container builds (`backend/Dockerfile`, `frontend/Dockerfile`) and production Compose restart persistence passed cleanly on GitHub Actions `ubuntu-latest` ([`48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033)); uncached Docker Hub pulls on this Windows host remain affected by local Docker Desktop proxy TLS (`TD-009`).
