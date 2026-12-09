@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import * as Y from 'yjs';
 import { PrismaService } from '../prisma/prisma.service';
+import { CollaborationProfiler } from './collaboration-profiler';
 
 export const COMPACTION_UPDATE_THRESHOLD = 50;
 
@@ -38,7 +40,10 @@ export interface DocumentVersionSummary {
 
 @Injectable()
 export class DocumentPersistenceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly profiler?: CollaborationProfiler,
+  ) {}
 
   async loadDocumentState(documentId: string): Promise<LoadedDocumentState> {
     const document = await this.prisma.document.findUnique({
@@ -85,6 +90,7 @@ export class DocumentPersistenceService {
     updateBytes: Uint8Array,
     plainText: string,
   ): Promise<PersistedUpdateResult> {
+    const start = this.profiler?.enabled ? performance.now() : 0;
     const created = await this.prisma.$transaction(async (tx) => {
       const updateRow = await tx.documentUpdate.create({
         data: {
@@ -106,16 +112,62 @@ export class DocumentPersistenceService {
       return updateRow;
     });
 
+    if (this.profiler?.enabled) {
+      this.profiler.recordStage('dbTxMs', performance.now() - start);
+    }
+
     return {
       updateId: created.id.toString(),
     };
+  }
+
+  async appendUpdatesBatch(
+    documentId: string,
+    entries: Array<{ authorId: string; updateBytes: Uint8Array }>,
+    plainText: string,
+  ): Promise<{ updateIds: string[] }> {
+    if (entries.length === 0) {
+      return { updateIds: [] };
+    }
+
+    const start = this.profiler?.enabled ? performance.now() : 0;
+    const createdIds = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.documentUpdate.createManyAndReturn({
+        data: entries.map((entry) => ({
+          documentId,
+          authorId: entry.authorId,
+          updateBlob: Buffer.from(entry.updateBytes),
+        })),
+        select: { id: true },
+      });
+
+      await tx.document.update({
+        where: { id: documentId },
+        data: {
+          updatedById: entries[entries.length - 1]!.authorId,
+          plainText,
+        },
+      });
+
+      return rows.map((row) => row.id.toString());
+    });
+
+    if (this.profiler?.enabled) {
+      this.profiler.recordStage('dbTxMs', performance.now() - start);
+    }
+
+    return { updateIds: createdIds };
   }
 
   async compactUpdates(documentId: string): Promise<{
     compactedRows: number;
     snapshotBytes: number;
   }> {
-    return this.prisma.$transaction(async (tx) => {
+    const start = this.profiler?.enabled ? performance.now() : 0;
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Lock document row so compaction cannot interleave with concurrent version restoration.
+      await tx.$queryRaw`SELECT id FROM "documents" WHERE id = ${documentId}::uuid FOR UPDATE`;
+
       const docRow = await tx.document.findUnique({
         where: { id: documentId },
         select: { id: true, yjsState: true },
@@ -175,6 +227,13 @@ export class DocumentPersistenceService {
         snapshotBytes: merged.byteLength,
       };
     });
+
+    if (this.profiler?.enabled) {
+      this.profiler.recordStage('compactionMs', performance.now() - start);
+      this.profiler.recordCompaction();
+    }
+
+    return result;
   }
 
   async createVersion(
@@ -334,6 +393,8 @@ export class DocumentPersistenceService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "documents" WHERE id = ${documentId}::uuid FOR UPDATE`;
+
       const targetVersion = await tx.documentVersion.findFirst({
         where: { id: versionId, documentId },
         select: {

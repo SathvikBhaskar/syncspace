@@ -183,4 +183,58 @@ export class CollaborationAuthService {
     });
     return membership?.role ?? null;
   }
+
+  async getBatchCommitAuthState(
+    _workspaceId: string,
+    documentId: string,
+    userIds: string[],
+  ): Promise<{
+    documentExists: boolean;
+    isArchived: boolean;
+    generation: number;
+    rolesByUserId: Map<string, WorkspaceRole>;
+  }> {
+    const uniqueUserIds = Array.from(new Set(userIds));
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        isArchived: boolean;
+        generation: number;
+        userId: string | null;
+        role: WorkspaceRole | null;
+      }>
+    >`
+      SELECT d.is_archived AS "isArchived",
+             d.generation AS "generation",
+             wm.user_id::text AS "userId",
+             wm.role::text AS "role"
+      FROM "documents" d
+      LEFT JOIN "workspace_members" wm
+        ON wm.workspace_id = d.workspace_id
+       AND wm.user_id = ANY(${uniqueUserIds}::uuid[])
+      WHERE d.id = ${documentId}::uuid
+    `;
+
+    if (rows.length === 0) {
+      return {
+        documentExists: false,
+        isArchived: true,
+        generation: 0,
+        rolesByUserId: new Map<string, WorkspaceRole>(),
+      };
+    }
+
+    const rolesByUserId = new Map<string, WorkspaceRole>();
+    for (const row of rows) {
+      if (row.userId && row.role) {
+        rolesByUserId.set(row.userId, row.role);
+      }
+    }
+
+    return {
+      documentExists: true,
+      isArchived: rows[0]!.isArchived,
+      generation: rows[0]!.generation,
+      rolesByUserId,
+    };
+  }
 }

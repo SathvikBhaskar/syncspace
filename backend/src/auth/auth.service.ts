@@ -1,12 +1,14 @@
 import {
   ConflictException,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { CollaborationEventsService } from '../collaboration/collaboration-events.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from './decorators/current-user.decorator';
 import type { LoginDto } from './dto/login.dto';
@@ -45,6 +47,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @Optional() private readonly collabEvents?: CollaborationEventsService,
   ) {}
 
   async register(dto: RegisterDto, meta: RequestMetadata = {}): Promise<AuthSessionResult> {
@@ -274,6 +277,10 @@ export class AuthService {
       data: {
         revokedAt: new Date(),
       },
+    });
+    this.collabEvents?.emitSessionsRevoked({
+      userId,
+      reason: 'All sessions were revoked',
     });
     return result.count;
   }

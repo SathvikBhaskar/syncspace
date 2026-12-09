@@ -18,7 +18,9 @@ import {
   type SocketUserContext,
 } from './collaboration-auth.service';
 import { CollaborationEventsService } from './collaboration-events.service';
+import { CollaborationProfiler } from './collaboration-profiler';
 import {
+  BatchAuthorizationError,
   DocumentRoomManager,
   MalformedYjsUpdateError,
   MAX_UPDATE_BYTES,
@@ -30,6 +32,7 @@ import { PresenceService } from './presence.service';
 interface SocketSessionState {
   user: AuthenticatedUser;
   expMs: number;
+  revoked?: boolean;
   rooms: Map<string, { workspaceId: string; role: WorkspaceRole }>;
   boardRooms: Map<string, { workspaceId: string; role: WorkspaceRole }>;
   updateTimestamps: number[];
@@ -73,6 +76,7 @@ export class CollaborationGateway
     private readonly roomManager: DocumentRoomManager,
     private readonly presenceService: PresenceService,
     private readonly collabEvents: CollaborationEventsService,
+    private readonly profiler: CollaborationProfiler,
   ) {}
 
   afterInit(server: Namespace): void {
@@ -130,6 +134,12 @@ export class CollaborationGateway
         if (payload.entityType === 'document') {
           this.server?.to(this.roomName(payload.entityId)).emit('comment:event', payload);
         }
+      }),
+      this.collabEvents.onSessionsRevoked(({ userId, reason }) => {
+        void this.handleSessionsRevoked(userId, reason);
+      }),
+      this.collabEvents.onDocumentArchiveChanged(({ documentId, isArchived }) => {
+        this.roomManager.setRoomArchived(documentId, isArchived);
       }),
     );
   }
@@ -312,6 +322,9 @@ export class CollaborationGateway
       generation?: number;
     },
   ): Promise<void> {
+    const prof = this.profiler.enabled;
+    const handlerStart = prof ? performance.now() : 0;
+
     const session = this.requireActiveSession(client);
     if (!session) return;
 
@@ -344,25 +357,33 @@ export class CollaborationGateway
       return;
     }
 
-    // Revalidate live PostgreSQL membership role so downgrades/removals take effect immediately.
-    const liveRole = await this.authService.getLiveRole(
-      roomMembership.workspaceId,
-      session.user.id,
-    );
-    if (!liveRole) {
-      session.rooms.delete(documentId);
-      await client.leave(this.roomName(documentId));
-      this.roomManager.leaveRoom(documentId, client.id);
-      await this.presenceService.removeSocket(documentId, client.id);
-      client.emit('document:access-revoked', {
-        documentId,
-        reason: 'Workspace membership removed',
-      });
-      return;
+    const isSequential = this.roomManager.getBatchConfig().mode === 'sequential';
+    if (isSequential) {
+      // Sequential mode preserves pre-enqueue per-message live PostgreSQL lookup for baseline parity.
+      const authStart = prof ? performance.now() : 0;
+      const liveRole = await this.authService.getLiveRole(
+        roomMembership.workspaceId,
+        session.user.id,
+      );
+      if (prof) {
+        this.profiler.recordStage('authLookupMs', performance.now() - authStart);
+      }
+      if (!liveRole) {
+        session.rooms.delete(documentId);
+        await client.leave(this.roomName(documentId));
+        this.roomManager.leaveRoom(documentId, client.id);
+        await this.presenceService.removeSocket(documentId, client.id);
+        client.emit('document:access-revoked', {
+          documentId,
+          reason: 'Workspace membership removed',
+        });
+        return;
+      }
+
+      roomMembership.role = liveRole;
     }
 
-    roomMembership.role = liveRole;
-    if (!hasPermissions(liveRole, [WorkspacePermission.CONTENT_WRITE])) {
+    if (!hasPermissions(roomMembership.role, [WorkspacePermission.CONTENT_WRITE])) {
       this.emitError(
         client,
         'FORBIDDEN',
@@ -402,6 +423,10 @@ export class CollaborationGateway
         session.user.id,
         updateBytes,
         payload?.generation,
+        {
+          checkSessionAlive: () =>
+            !session.revoked && Date.now() < session.expMs && session.rooms.has(documentId),
+        },
       );
 
       client.emit('document:update-ack', {
@@ -412,6 +437,9 @@ export class CollaborationGateway
         duplicate: result.duplicate,
         persisted: true,
       });
+      if (prof) {
+        this.profiler.recordStage('ackLatencyMs', performance.now() - handlerStart);
+      }
 
       if (!result.duplicate) {
         client.to(this.roomName(documentId)).emit('document:update', {
@@ -420,8 +448,31 @@ export class CollaborationGateway
           update: Buffer.from(result.appliedUpdate),
           authorId: session.user.id,
         });
+        if (prof) {
+          this.profiler.recordStage('broadcastLatencyMs', performance.now() - handlerStart);
+        }
       }
     } catch (err) {
+      if (err instanceof BatchAuthorizationError) {
+        if (err.code === 'ACCESS_REVOKED') {
+          session.rooms.delete(documentId);
+          await client.leave(this.roomName(documentId));
+          this.roomManager.leaveRoom(documentId, client.id);
+          await this.presenceService.removeSocket(documentId, client.id);
+          client.emit('document:access-revoked', {
+            documentId,
+            reason: err.message,
+          });
+          return;
+        }
+        if (err.code === 'AUTH_EXPIRED') {
+          this.emitError(client, 'AUTH_EXPIRED', err.message, documentId, payload?.clientUpdateId);
+          client.disconnect(true);
+          return;
+        }
+        this.emitError(client, 'FORBIDDEN', err.message, documentId, payload?.clientUpdateId);
+        return;
+      }
       if (err instanceof StaleGenerationError) {
         this.emitError(
           client,
@@ -695,6 +746,36 @@ export class CollaborationGateway
     await this.presenceService.clearRoom(documentId);
   }
 
+  private async handleSessionsRevoked(userId: string, reason: string): Promise<void> {
+    for (const [socketId, session] of this.socketSessions.entries()) {
+      if (session.user.id !== userId) continue;
+      session.revoked = true;
+      const socket = this.getSocketById(socketId);
+
+      for (const documentId of Array.from(session.rooms.keys())) {
+        session.rooms.delete(documentId);
+        await socket?.leave(this.roomName(documentId));
+        this.roomManager.leaveRoom(documentId, socketId);
+        await this.presenceService.removeSocket(documentId, socketId);
+        this.server?.to(this.roomName(documentId)).emit('presence:leave', {
+          documentId,
+          socketId,
+          userId,
+        });
+      }
+
+      for (const boardId of Array.from(session.boardRooms.keys())) {
+        session.boardRooms.delete(boardId);
+        await socket?.leave(this.boardRoomName(boardId));
+      }
+
+      if (socket) {
+        this.emitError(socket, 'AUTH_EXPIRED', reason);
+        socket.disconnect(true);
+      }
+    }
+  }
+
   private requireActiveSession(client: Socket): SocketSessionState | null {
     const session = this.socketSessions.get(client.id);
     if (!session) {
@@ -703,7 +784,7 @@ export class CollaborationGateway
       return null;
     }
 
-    if (Date.now() >= session.expMs) {
+    if (session.revoked || Date.now() >= session.expMs) {
       this.emitError(client, 'AUTH_EXPIRED', 'Access token has expired; refresh and reconnect');
       client.disconnect(true);
       return null;

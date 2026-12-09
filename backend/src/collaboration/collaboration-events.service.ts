@@ -77,6 +77,17 @@ export interface CommentChangedEvent {
   action: 'created' | 'updated' | 'deleted' | 'resolved' | 'reopened';
 }
 
+export interface SessionsRevokedEvent {
+  userId: string;
+  reason: string;
+}
+
+export interface DocumentArchiveChangedEvent {
+  documentId: string;
+  workspaceId: string;
+  isArchived: boolean;
+}
+
 @Injectable()
 export class CollaborationEventsService {
   private readonly emitter = new EventEmitter();
@@ -151,5 +162,25 @@ export class CollaborationEventsService {
   onCommentChanged(listener: (payload: CommentChangedEvent) => void): () => void {
     this.emitter.on('comment.changed', listener);
     return () => this.emitter.off('comment.changed', listener);
+  }
+
+  emitSessionsRevoked(payload: SessionsRevokedEvent): void {
+    this.emitter.emit('user.sessions_revoked', payload);
+  }
+
+  onSessionsRevoked(listener: (payload: SessionsRevokedEvent) => void): () => void {
+    this.emitter.on('user.sessions_revoked', listener);
+    return () => this.emitter.off('user.sessions_revoked', listener);
+  }
+
+  emitDocumentArchiveChanged(payload: DocumentArchiveChangedEvent): void {
+    this.emitter.emit('document.archive_changed', payload);
+  }
+
+  onDocumentArchiveChanged(
+    listener: (payload: DocumentArchiveChangedEvent) => void,
+  ): () => void {
+    this.emitter.on('document.archive_changed', listener);
+    return () => this.emitter.off('document.archive_changed', listener);
   }
 }

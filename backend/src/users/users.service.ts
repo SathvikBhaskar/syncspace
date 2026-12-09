@@ -2,11 +2,13 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthService } from '../auth/auth.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { SAFE_USER_SELECT } from '../auth/strategies/jwt.strategy';
+import { CollaborationEventsService } from '../collaboration/collaboration-events.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ChangePasswordDto } from './dto/change-password.dto';
 import type { UpdateProfileDto } from './dto/update-profile.dto';
@@ -16,6 +18,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    @Optional() private readonly collabEvents?: CollaborationEventsService,
   ) {}
 
   async getMe(userId: string): Promise<AuthenticatedUser> {
@@ -98,6 +101,11 @@ export class UsersService {
       });
 
       return revoked.count;
+    });
+
+    this.collabEvents?.emitSessionsRevoked({
+      userId,
+      reason: 'Password changed; re-authentication required',
     });
 
     return { revokedSessions: revokedCount };

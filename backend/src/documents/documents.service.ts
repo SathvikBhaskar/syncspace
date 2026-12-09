@@ -275,8 +275,8 @@ export class DocumentsService {
       return doc;
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const archived = await tx.document.update({
+    const archived = await this.prisma.$transaction(async (tx) => {
+      const updatedDoc = await tx.document.update({
         where: { id: documentId },
         data: {
           isArchived: true,
@@ -296,8 +296,16 @@ export class DocumentsService {
         },
       });
 
-      return archived;
+      return updatedDoc;
     });
+
+    this.collabEvents?.emitDocumentArchiveChanged({
+      documentId,
+      workspaceId: doc.workspaceId,
+      isArchived: true,
+    });
+
+    return archived;
   }
 
   async restore(documentId: string, userId: string): Promise<DocumentMeta> {
@@ -311,7 +319,7 @@ export class DocumentsService {
       return doc;
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const restored = await this.prisma.$transaction(async (tx) => {
       let nextParentId = doc.parentId;
       if (nextParentId) {
         const parent = await tx.document.findUnique({
@@ -323,7 +331,7 @@ export class DocumentsService {
         }
       }
 
-      const restored = await tx.document.update({
+      const updatedDoc = await tx.document.update({
         where: { id: documentId },
         data: {
           isArchived: false,
@@ -344,8 +352,16 @@ export class DocumentsService {
         },
       });
 
-      return restored;
+      return updatedDoc;
     });
+
+    this.collabEvents?.emitDocumentArchiveChanged({
+      documentId,
+      workspaceId: doc.workspaceId,
+      isArchived: false,
+    });
+
+    return restored;
   }
 
   async remove(
