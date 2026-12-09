@@ -69,7 +69,7 @@
 - **Workloads:**
   - `2`, `5`, and `10` concurrent editors x `5` rounds each (`10`, `25`, `50` total edits per room, `40 ms` delay between rounds).
   - `25` and `50` concurrent editors x `2` rounds each (`50` and `100` total edits per room, `40 ms` delay between rounds).
-- **Important latency distinction:** Every `document:update` in SyncSpace persists to PostgreSQL inside a per-document sequential `persistQueue` **before** emitting `document:update-ack` or broadcasting `document:update` to peer editors (see [ADR-007](DECISIONS/ADR-007-document-persistence-durability.md)). Therefore, both `durableAck` and `peerPropagation` include durable PostgreSQL persistence and queue serialization under burst concurrency.
+- **Important latency distinction:** Every `document:update` in SyncSpace persists to PostgreSQL inside a per-document sequential `persistQueue` **before** emitting `document:update-ack` or broadcasting `document:update` to peer editors (see [ADR-007](../../DECISIONS/ADR-007-document-persistence-durability.md)). Therefore, both `durableAck` and `peerPropagation` include durable PostgreSQL persistence and queue serialization under burst concurrency.
 
 ### Raw Latency & Scalability Results
 

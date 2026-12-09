@@ -39,7 +39,7 @@ Phase 4 hardened and optimized SyncSpace across all three primary performance pa
 
 ---
 
-## 3. Before-and-After Performance Evidence ([BENCHMARKS.md](BENCHMARKS.md) & [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md))
+## 3. Before-and-After Performance Evidence ([BENCHMARKS.md](../engineering/BENCHMARKS.md) & [PERFORMANCE_REPORT.md](../engineering/PERFORMANCE_REPORT.md))
 
 | Benchmark Area | Pre-Opt Baseline | Phase 4 Optimized | Delta / Notes |
 | :--- | :--- | :--- | :--- |

@@ -1,13 +1,18 @@
-# SyncSpace — Real-Time Collaborative Workspace
+# SyncSpace
 
-SyncSpace is a full-stack multi-tenant team workspace combining **simultaneous CRDT rich-text document editing**, **concurrency-safe Kanban boards**, **live presence**, **threaded discussions with validated `@mentions`**, **persistent real-time notifications**, and **PostgreSQL full-text search**. Built as a portfolio engineering project focused on durability, live authorization, concurrency safety, and measured performance rather than UI scaffolding.
+**Multi-tenant real-time collaborative workspace combining simultaneous Yjs CRDT document editing, live peer carets, concurrency-safe Kanban boards, validated `@mentions`, real-time notifications, and indexed PostgreSQL full-text search.**
 
-> **Suggested GitHub Metadata:** Repository `syncspace` · Description: *"Real-time collaborative workspace with CRDT synchronization, durable group commits, transactional task management, and indexed PostgreSQL search."* · Topics: `typescript`, `react`, `nestjs`, `postgresql`, `redis`, `websocket`, `yjs`, `crdt`, `collaboration`, `kanban`, `full-stack`, `docker`
+[![SyncSpace CI](https://github.com/SathvikBhaskar/syncspace/actions/workflows/ci.yml/badge.svg)](https://github.com/SathvikBhaskar/syncspace/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
+[![Tag v1.0.0](https://img.shields.io/badge/tag-v1.0.0-1f6feb)](https://github.com/SathvikBhaskar/syncspace/releases/tag/v1.0.0)
 
 ![SyncSpace Workspace Dashboard](docs/assets/workspace-dashboard.png)
 
+> **Demonstration Recording:** [**Watch the `23.6 s` multi-user browser walkthrough (`docs/assets/demo-walkthrough.webm`)**](docs/assets/demo-walkthrough.webm) *(real-time CRDT editing, Kanban moves, `@mentions`, and `Ctrl+K` search captured with Playwright against seeded local demo accounts)*.
+
 <details>
-<summary>More application screenshots (Collaborative Editor, Kanban Board, Task Drawer, Global Search, Landing, Mobile)</summary>
+<summary>More application screenshots (Collaborative Editor, Kanban Board, Task Drawer, Command Search, Landing, Mobile)</summary>
 
 | Collaborative Editor & Sync Status | Kanban Board (`@dnd-kit` + Row Locks) |
 | :---: | :---: |
@@ -21,164 +26,112 @@ SyncSpace is a full-stack multi-tenant team workspace combining **simultaneous C
 | :---: | :---: |
 | ![Landing Page](docs/assets/landing.png) | ![Mobile Workspace](docs/assets/mobile-workspace.png) |
 
-A genuine `23.6 s` multi-user Playwright walkthrough recording is available at [`docs/assets/demo-walkthrough.webm`](docs/assets/demo-walkthrough.webm) and can be reproduced anytime via `node scripts/record-demo.mjs`.
-
 </details>
+
+---
+
+## Measured Engineering Highlights
+
+Measured locally on Windows 11 (`Ryzen 5 5600H`, `15.34 GB RAM`, `Node v24.8.0`, local Docker Postgres 16 + Redis 7, `NODE_ENV=production`) using reproducible scripts in `scripts/` ([BENCHMARKS.md](docs/engineering/BENCHMARKS.md)):
+
+| Metric | Baseline | Optimized | Change | Method & Honest Caveat |
+| :--- | :---: | :---: | :---: | :--- |
+| **Sustained `10` editors x `10/s`** | `642.22 ms` p50 | **`38.59 ms` p50** | **-94.0%** | Bounded `2 ms / 64` micro-batch group commits; `100%` converged |
+| **Collaboration DB transactions** | `239` | **`23`** | **-90.4%** | Single-SQL JOIN batch RBAC + `createManyAndReturn` before ACK |
+| **Repeated `50`-editor client loopback** | `786.65 ms` p50 | **`258.20 ms` p50** | **-67.2%** | Single sweep `111.08 ms`; server ack `364.13 -> 33.63 ms` (`2`-editor window adds `+18.58 ms`) |
+| **Workspace search (`1,500` items)** | `155.17 ms` p50 | **`41.20 ms` p50** | **-73.4%** | Generated `search_vector` GIN + InitPlan FTS; `10/10` immediate post-Yjs hits |
+| **Initial `/login` & dashboard JS (gzip)** | `318.98 KiB` | **`99.90` / `126.78 KiB`** | **-68.7% / -60.3%** | `/` landing renders at `102.49 KiB` gzip (`React.lazy` + Vite 8 chunks) |
 
 ---
 
 ## Core Features
 
-- **Authentication & Multi-Tenant Workspaces:** Argon2id password hashing, in-memory `15m` access JWTs, SHA-256 rotating `HttpOnly` refresh cookies with family reuse revocation, Web Locks + `BroadcastChannel` multi-tab coordination, CSRF origin guard (`X-Requested-With`), email-bound SHA-256 invitations, and live PostgreSQL workspace RBAC (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`).
-- **Simultaneous Collaborative Editing:** Tiptap v3 + Yjs binary delta synchronization over authenticated Socket.IO (`/collaboration`), live Awareness collaborator carets, Redis TTL presence hashes (`90 s`), bounded `2 ms / 64`-update PostgreSQL group commits, debounced 50-update snapshot compaction, offline reconnect state-vector recovery, and generation-bumped document version restoration.
-- **Productivity & Team Workflows:** Multi-column Kanban boards (`@dnd-kit` drag-and-drop + keyboard move), sorted `board_columns FOR UPDATE` locking, optimistic `Task.version` (`409 Conflict` detection), safe non-empty column deletion, real-time `board:event` and `user:<id>` notification push, threaded comments with `@[Name](uuid)` workspace validation, workspace activity logs, and staged PostgreSQL search (`Ctrl/Cmd+K`).
+- **Authentication & Multi-Tenant Workspaces:** Argon2id hashing, in-memory `15m` access JWTs with DB-backed `tokenVersion` revocation (`logout-all` and password change reject unexpired tokens immediately on HTTP and WebSockets), rotating `HttpOnly` refresh cookies with reuse family revocation, Web Locks + `BroadcastChannel` multi-tab coordination, CSRF origin checks, email-bound invitations, and live PostgreSQL RBAC (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`).
+- **Simultaneous Collaborative Editing:** Tiptap v3 + Yjs binary delta sync over authenticated Socket.IO (`/collaboration`), live Awareness collaborator carets, Redis `90 s` TTL presence hashes, bounded `2 ms / 64` group commits persisted prior to acknowledgment, `50`-update compaction, offline reconnect state-vector sync, and generation-bumped document version restoration.
+- **Productivity, Comments, Notifications & Search:** Multi-column Kanban boards (`@dnd-kit` drag-and-drop + keyboard movement), deterministic ascending `board_columns FOR UPDATE` locking, optimistic `Task.version` (`409 Conflict`), real-time `board:event` and `user:<id>` notification push, threaded `@[Name](uuid)` comments, idempotent `dedupeKey` notifications, activity logs, and staged PostgreSQL search (`Ctrl/Cmd+K`).
 
-## Architecture Overview
+---
+
+## System Architecture
 
 ![SyncSpace System Architecture](docs/assets/architecture.svg)
 
-### Library Functionality vs. Custom Application Engineering
-
 | Concern | Third-Party Library Role | Custom SyncSpace Engineering |
 | :--- | :--- | :--- |
-| **Conflict Resolution & Editor** | `yjs` computes CRDT merges & state vectors; `@tiptap/react` renders ProseMirror documents and cursors | Pre-connect Socket.IO JWT/Origin auth middleware, bounded `2 ms / 64` micro-batch group commits, isolated `previewDoc` staging, debounced compaction (`FOR UPDATE`), and generation-bumped version restoration (`DocumentRoomManager`, `DocumentPersistenceService`) |
-| **Transport & Cache** | `socket.io` manages framing & reconnect backoff; `ioredis` connects to Redis 7 | Live PostgreSQL membership & archive revalidation inside commits, instant RBAC/session revocation push (`CollaborationEventsService`), and `90 s` TTL Redis presence hashes (`PresenceService`) |
-| **Database & Search** | `prisma` 7 & `pg` execute queries & transactions | Sorted column `FOR UPDATE` locking + midpoint `1024` rebalancing (`BoardsService`), `dedupeKey` transactional notifications (`NotificationsService`), generated `search_vector` GIN + staged InitPlan/trigram SQL (`SearchService`) |
-| **UI & Drag/Drop** | `@dnd-kit/*` handles pointer/keyboard drag events; `react-router-dom` routes views | Optimistic conflict rollback, Web Locks multi-tab refresh sync (`api.ts`), `ChunkErrorBoundary` lazy routes, `useFocusTrap` modal restoration (`data-autofocus`), and `0px` horizontal overflow (`360px`–`1920px`) |
+| **CRDT & Editor** | `yjs` computes CRDT merges & state vectors; `@tiptap/react` renders ProseMirror UI | Pre-connect Socket.IO JWT/`tokenVersion`/Origin middleware, bounded `2 ms / 64` micro-batch group commits, `previewDoc` staging, `FOR UPDATE` compaction, and generation-bumped snapshot restoration |
+| **Transport & Cache** | `socket.io` handles framing & reconnects; `ioredis` connects to Redis 7 | Live PostgreSQL membership & archive revalidation inside commits, instant RBAC/session revocation push (`CollaborationEventsService`), and `90 s` TTL Redis presence hashes |
+| **Database & Search** | `prisma` 7 & `pg` run SQL & transactions | Ascending column `FOR UPDATE` locks + `1024`-gap rebalancing (`BoardsService`), `dedupeKey` notifications, and `STORED` weighted `search_vector` GIN + InitPlan/trigram SQL (`SearchService`) |
+| **Frontend UX** | `@dnd-kit/*` handles drag events; `react-router-dom` manages routes | Optimistic conflict rollback, Web Locks multi-tab refresh (`api.ts`), `ChunkErrorBoundary` lazy routes, `useFocusTrap` dialog restoration, and `0px` horizontal overflow (`360px`–`1920px`) |
 
 ---
 
 ## Tech Stack
 
-- **Frontend:** React 19, TypeScript, Vite 8 (Rolldown), Tailwind CSS v4, Lucide Icons, Tiptap v3, Yjs, `@dnd-kit`, Socket.IO Client
-- **Backend:** Node.js (`^20.19.0 || ^22.12.0 || >=24.0.0`, verified on `v24.8.0`), NestJS 11, Socket.IO, Prisma 7 (`@prisma/adapter-pg`), Argon2id, Swagger/OpenAPI (dev-enabled, disabled in prod by default)
-- **Data & Cache:** PostgreSQL 16 (`search_vector` GIN + `pg_trgm`), Redis 7
-- **Testing & Delivery:** Jest, Supertest, Playwright, Docker (multi-stage non-root), Nginx reverse proxy, GitHub Actions
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide Icons, Tiptap v3, Yjs, `@dnd-kit`, Socket.IO Client ([frontend/README.md](frontend/README.md))
+- **Backend:** Node.js (`^20.19.0 || ^22.12.0 || >=24.0.0`), NestJS 11, Socket.IO, Prisma 7 (`@prisma/adapter-pg`), Argon2id, Swagger/OpenAPI ([backend/README.md](backend/README.md))
+- **Data & Infra:** PostgreSQL 16 (`search_vector` GIN + `pg_trgm`), Redis 7, Jest, Supertest, Playwright, Docker (multi-stage non-root), Nginx, GitHub Actions, Dependabot
 
 ---
 
-## Verified Performance Improvements
+## Quick Start
 
-> Measured locally on Windows 11 (`AMD Ryzen 5 5600H`, `15.34 GB RAM`, `Node v24.8.0`, local Docker PostgreSQL `16-alpine` & Redis `7-alpine`, compiled `NODE_ENV=production` backend). Numbers reflect genuine reproduced workloads, not WAN/cloud production SLAs ([BENCHMARKS.md](BENCHMARKS.md), [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md)).
-
-| Workload / Metric | Pre-Opt Baseline | Optimized Result | Change | Conditions & Honest Caveats |
-| :--- | :---: | :---: | :---: | :--- |
-| **DB transactions (5-tier collab suite)** | `239` | **`23`** | **-90.4%** | `2 ms / 64` micro-batch group commits |
-| **Sustained `10` editors x `10/s` (`400` edits)** | `642.22 ms` p50 | **`38.59 ms` p50** | **-94.0%** | Client loopback median; `100%` converged |
-| **Repeated `50`-editor client loopback (`3` reps)** | `786.65 ms` p50 | **`258.20 ms` p50** | **-67.2%** | Single sweep `111.08 ms`; server ack `364.13 -> 33.63 ms`. Repeated client p50 exceeds the original `< 100 ms` target under single-host loopback; `2`-editor window adds `+18.58 ms` vs sequential (`10.88 -> 29.46 ms`) |
-| **Search @ `1,500` items (exact Phase 3 script)** | `155.17 ms` p50 | **`41.20 ms` p50** | **-73.4%** | `10/10` immediate post-Yjs hits (`30.50 ms` p50); sparse `200`-item typo fallback trades `+10.06 ms` |
-| **Search @ `5,000` items (controlled corpus)** | `105.84 ms` p50 | **`46.81 ms` p50** | **-55.8%** | Generated `search_vector` GIN + deferred `ts_headline` |
-| **Initial `/login` JS payload (gzip)** | `318.98 KiB` | **`99.90 KiB`** | **-68.7%** | `/` landing renders at **`102.49 KiB` gzip** (`< 150 kB` target; zero Tiptap/Yjs/dnd-kit/WS) |
-| **Initial `/workspaces/:id` JS payload (gzip)** | `318.98 KiB` | **`126.78 KiB`** | **-60.3%** | Total split assets across all 48 chunks: `348.53 KiB` gzip (`1,091.40 KiB` raw) |
-
----
-
-## Local Installation & Demonstration Setup
-
-### Prerequisites
-- Node.js `^20.19.0 || ^22.12.0 || >=24.0.0` (verified on `v24.8.0`), npm, and Docker Desktop / Docker Engine
-
-### 1. Start Infrastructure & Install Dependencies
+### 1. Start Local PostgreSQL & Redis (Bound Strictly to `127.0.0.1`)
 
 ```bash
-docker compose up -d postgres redis
-
 cp .env.example .env
 cp backend/.env.example backend/.env
+docker compose up -d postgres redis
+```
 
+### 2. Install, Migrate & Build
+
+```bash
 cd backend
 npm ci
 npx prisma generate --config prisma7.config.ts
 npx prisma migrate deploy --config prisma7.config.ts
 npm run build
-cd ..
 
-cd frontend
+cd ../frontend
 npm ci
 npm run build
 cd ..
 ```
 
-### 2. Seed Reproducible Demonstration Data (Optional Local Demo)
+### 3. Optional Local Demonstration Seed (Blocked in Production by Default)
 
 ```bash
 node scripts/seed-demo.mjs
 ```
 
-Creates/verifies the **`Product Engineering Team`** workspace (`product-engineering-demo`) with 5 formatted Yjs documents, 2 version snapshots, the `Q4 Platform Delivery` board (`8` tasks), threaded `@mention` comments, notifications, and 4 local fictional demo accounts (`owner@syncspace.demo`, `admin@syncspace.demo`, `editor@syncspace.demo`, `viewer@syncspace.demo` · password: `SyncSpaceDemo1!`). Kept strictly separate from production startup.
+Creates local fictional demo workspace `Product Engineering Team` (`owner@syncspace.demo`, `admin@syncspace.demo`, `editor@syncspace.demo`, `viewer@syncspace.demo` / `SyncSpaceDemo1!`). `seed-demo.mjs` refuses `NODE_ENV=production`, `prod`-named databases, and non-loopback hosts by default, and production Docker startup never auto-seeds demo users.
 
-### 3. Run Development Servers
-
-```bash
-# Terminal 1 — NestJS API & Socket.IO (:3001)
-cd backend && npm run start:dev
-
-# Terminal 2 — React Vite Dev Server (:5173)
-cd frontend && npm run dev
-```
-
-Open `http://localhost:5173` (API docs at `http://localhost:3001/api/docs`).
-
----
-
-## Testing, Benchmarks & Proxy Verification
+### 4. Run Dev Servers & Verification Suites
 
 ```bash
-# Backend static checks, unit tests, live Postgres+Redis integration, and health E2E
-cd backend
-npm run lint
-npm run build
-npm test
-npm run test:integration
-npm run test:e2e
+# Terminal 1 & 2 (dev)
+cd backend && npm run start:dev       # API :3001 · Swagger :3001/api/docs
+cd frontend && npm run dev            # SPA :5173
 
-# Frontend lint, type-check, and Playwright multi-browser E2E suite (runs 11 E2E specs)
+# Verification suites
+cd backend && npm run lint && npm test && npm run test:integration && npm run test:e2e
 cd ../frontend && npm run lint && npm run build
 cd .. && node scripts/run-e2e.mjs
-
-# Reproducible performance benchmarks & frontend profiler
-node scripts/profile-collab.mjs
-node scripts/benchmark-phase4-collab.mjs
-node scripts/profile-search.mjs
-node scripts/benchmark-phase4-search.mjs
-node scripts/profile-frontend.mjs
-
-# Production-like Nginx reverse-proxy smoke test (local HTTP simulation)
-node scripts/smoke-docker.mjs --local-nginx
-
-# Full multi-container isolated verification stack (hosts with direct Docker Hub CA trust; use docker-compose.prod.local.yml only on plain HTTP localhost)
-docker compose -p syncspace-prod-verify -f docker-compose.prod.yml -f docker-compose.prod.local.yml up -d --build
 ```
-
-Latest verified test and benchmark logs are maintained in [`TEST_REPORT.md`](TEST_REPORT.md) and [`BENCHMARKS.md`](BENCHMARKS.md).
 
 ---
 
-## Security & Known Limitations
+## Security, Deployment & Documentation
 
-- **Security Architecture ([SECURITY.md](SECURITY.md), [FINAL_CODE_REVIEW.md](FINAL_CODE_REVIEW.md)):** Passwords use Argon2id; refresh tokens store SHA-256 hashes with atomic rotation and reuse family revocation; keeping the short-lived access JWT in JS memory reduces persistent token exposure compared to `localStorage` (without eliminating active-session XSS risk), paired with `HttpOnly` refresh cookies + `CsrfOriginGuard` (`X-Requested-With: SyncSpace`); workspace authorization and WebSocket commits query PostgreSQL live; repository history scanned cleanly across all commits (`0` leaked keys/credentials or machine paths). Production `docker-compose.prod.yml` defaults `COOKIE_SECURE=true` and `SWAGGER_ENABLED=false` (use `docker-compose.prod.local.yml` strictly for unencrypted `http://localhost:8080` smoke checks).
-- **Open Upstream Advisories:** `backend` (`npm audit --omit=dev`: `3 high` CLI-only `prisma -> effect` `TD-002`, excluded from runtime `runner` image) and `frontend` (`3 high` optional Node `socket.io-client -> ws` `TD-006`, browser uses native `WebSocket`). No `npm audit fix --force` downgrades applied.
-- **Single-Instance Collaboration Boundary (`P4-16` / `TD-005`):** `DocumentRoomManager` maintains authoritative `Y.Doc` rooms in single-process memory; running multiple backend replicas requires adding sticky document-affinity routing or Redis Streams + `@socket.io/redis-adapter`.
-- **Production Docker & Remote CI Verified ([`SyncSpace CI #4`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033)):** Full multi-stage container builds (`backend/Dockerfile`, `frontend/Dockerfile`), dedicated `migrator`, internal Postgres/Redis isolation (`0` host ports), non-root `backend`/`frontend` UIDs, `/api/docs -> 404`, no auto-seeded demo account (`401`), auth/refresh cookies, Kanban move, Socket.IO Yjs ACK, PostgreSQL FTS freshness, container restart, and post-restart DB persistence all **PASSED** on GitHub Actions `ubuntu-latest` (alongside `backend`, `frontend`, and `playwright-e2e`). Local Windows hosts behind a Docker Desktop TLS proxy (`ISS-010` / `TD-009`) can use `--local-nginx` or configure proxy CA trust.
-- **Deferred Features:** File attachments (`F-16`) and Yjs selection-anchored inline comments remain intentionally out of v1 scope.
+- **Security Controls ([SECURITY.md](SECURITY.md)):** Argon2id passwords; SHA-256 rotating `HttpOnly` cookies with reuse family revocation; `tokenVersion` immediate revocation of unexpired access JWTs on `logout-all` and password change (HTTP & Socket.IO); `CsrfOriginGuard`; bounded `TRUST_PROXY` (`1` hop behind Nginx, blind `true` rejected); non-placeholder production secret validation; production `COOKIE_SECURE=true` and `SWAGGER_ENABLED=false` defaults (with localhost `127.0.0.1:8080` test override in [docker-compose.prod.local.yml](docker-compose.prod.local.yml)); and Dependabot updates ([.github/dependabot.yml](.github/dependabot.yml)).
+- **Production Stack & Limitations:** Multi-stage non-root Docker Compose builds, `migrator`, internal Postgres/Redis isolation (`0` host ports), `/api/docs -> 404`, no auto-seeded demo users (`401`), live WebSocket Yjs persistence, and container restart recovery are verified on clean Linux GitHub Actions runners ([ci.yml](.github/workflows/ci.yml)). Known open items: upstream advisories `TD-002` (CLI-only `prisma -> effect`) and `TD-006` (Node-only `socket.io-client -> ws`, unused by browsers), single-instance in-memory collaboration scope ([`TD-005`](docs/engineering/TECHNICAL_DEBT.md)), and deferred `F-16` file attachments / inline Yjs selection comments.
 
----
+### Repository Documentation
 
-## Project Structure & Documentation
-
-```text
-syncspace/
-├── backend/                 # NestJS 11 modules, Prisma 7 schema/migrations, Dockerfile, Jest unit & integration tests
-├── frontend/                # React 19 + Vite 8 + Tiptap/Yjs + dnd-kit SPA, Nginx Dockerfile, Playwright E2E
-├── scripts/                 # seed-demo.mjs, run-e2e.mjs, benchmarks, profilers, smoke-docker.mjs, screenshot/video scripts
-├── docs/assets/             # Genuine UI screenshots, architecture.svg, demo-walkthrough.webm
-├── DECISIONS/               # Architecture Decision Records (ADR-001 through ADR-019)
-├── docker-compose.yml       # Local Postgres 16 + Redis 7 services
-└── docker-compose.prod.yml  # Isolated multi-stage non-root Nginx + Backend + Migrator + internal PG/Redis stack
-```
-
-- **Engineering Docs:** [ROADMAP](ROADMAP.md) · [ARCHITECTURE](ARCHITECTURE.md) · [DATABASE_DESIGN](DATABASE_DESIGN.md) · [API_REFERENCE](API_REFERENCE.md) · [SECURITY](SECURITY.md) · [FINAL_CODE_REVIEW](FINAL_CODE_REVIEW.md) · [UI_REVIEW](UI_REVIEW.md) · [TEST_REPORT](TEST_REPORT.md) · [BENCHMARKS](BENCHMARKS.md) · [PERFORMANCE_REPORT](PERFORMANCE_REPORT.md) · [DEPLOYMENT](DEPLOYMENT.md) · [FAILURE_LOG](FAILURE_LOG.md) · [TECHNICAL_DEBT](TECHNICAL_DEBT.md) · [CHANGELOG](CHANGELOG.md)
-- **Interview & Portfolio Docs:** [LEARNING_LOG](LEARNING_LOG.md) · [INTERVIEW_PREPARATION](INTERVIEW_PREPARATION.md) · [CODEBASE_TOUR](CODEBASE_TOUR.md) · [LEARNING_PLAN](LEARNING_PLAN.md) · [RESUME_CONTENT](RESUME_CONTENT.md) · [PORTFOLIO_CONTENT](PORTFOLIO_CONTENT.md) · [FINAL_REPORT](FINAL_REPORT.md)
+- **Core Specs & Audit Logs:** [ARCHITECTURE.md](ARCHITECTURE.md) · [SECURITY.md](SECURITY.md) · [DEPLOYMENT.md](DEPLOYMENT.md) · [TEST_REPORT.md](TEST_REPORT.md) · [FAILURE_LOG.md](FAILURE_LOG.md) · [CHANGELOG.md](CHANGELOG.md)
+- **Engineering Details (`docs/engineering/`):** [API_REFERENCE.md](docs/engineering/API_REFERENCE.md) · [DATABASE_DESIGN.md](docs/engineering/DATABASE_DESIGN.md) · [BENCHMARKS.md](docs/engineering/BENCHMARKS.md) · [PERFORMANCE_REPORT.md](docs/engineering/PERFORMANCE_REPORT.md) · [TECHNICAL_DEBT.md](docs/engineering/TECHNICAL_DEBT.md) · [FEATURE_MATRIX.md](docs/engineering/FEATURE_MATRIX.md)
+- **Acceptance & Reviews (`docs/reports/`):** [FINAL_REPORT.md](docs/reports/FINAL_REPORT.md) · [FINAL_CODE_REVIEW.md](docs/reports/FINAL_CODE_REVIEW.md) · [UI_REVIEW.md](docs/reports/UI_REVIEW.md) · [Phase 1–5 Acceptance Reports](docs/reports/PHASE_5_ACCEPTANCE_REPORT.md)
+- **Process & Study Guides (`docs/process/`):** [ROADMAP.md](docs/process/ROADMAP.md) · [PROJECT_STATUS.md](docs/process/PROJECT_STATUS.md) · [INTERVIEW_PREPARATION.md](docs/process/INTERVIEW_PREPARATION.md) · [CODEBASE_TOUR.md](docs/process/CODEBASE_TOUR.md)
 
 ## License
 

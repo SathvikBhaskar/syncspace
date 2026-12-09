@@ -9,7 +9,7 @@
 
 > **Verification & Remaining Admin Note:**
 > 1. **Full Docker Compose Verification (`ISS-010` / `TD-009` Resolved in CI):** Multi-stage container builds (`backend/Dockerfile`, `frontend/Dockerfile`), `migrator` (`exit 0`), internal Postgres/Redis network isolation (`0` published host ports), non-root `backend`/`frontend` UIDs, Nginx proxy (`/api/docs -> 404`), no auto-seeded demo credentials (`401`), auth/refresh cookies, Kanban move, Socket.IO Yjs ACK, PostgreSQL FTS freshness, container restart, and post-restart DB persistence ALL **PASSED** on clean Linux runner `ubuntu-latest` in run [`48267188033`](https://github.com/SathvikBhaskar/syncspace/actions/runs/48267188033/job/148175502454).
-> 2. **MIT License Published:** Added [LICENSE](LICENSE) (`Copyright (c) 2026 SathvikBhaskar`) and updated `backend/package.json`, `frontend/package.json`, and `README.md`.
+> 2. **MIT License Published:** Added [LICENSE](../../LICENSE) (`Copyright (c) 2026 SathvikBhaskar`) and updated `backend/package.json`, `frontend/package.json`, and `README.md`.
 > 3. **GitHub UI About Metadata:** Because `gh` CLI is not logged in locally, About description & topics remain to be pasted in GitHub Repo Settings using Section 10 below (or via `gh auth login`).
 
 ---
@@ -22,7 +22,7 @@ All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integrati
 
 ---
 
-## 2. Complete Application Scope & Implemented Features ([FEATURE_MATRIX.md](FEATURE_MATRIX.md))
+## 2. Complete Application Scope & Implemented Features ([FEATURE_MATRIX.md](../engineering/FEATURE_MATRIX.md))
 
 - **Authentication & Sessions (`F-01`):** Registration, Argon2id hashing + anti-enumeration dummy hash, `15m` in-memory access JWT, SHA-256 rotating `HttpOnly` refresh cookies (`7d`) with reuse family revocation, `CsrfOriginGuard`, `navigator.locks` + `BroadcastChannel` multi-tab coordination, `logout`, `logout-all`, profile & password management.
 - **Workspaces, RBAC & Invitations (`F-02`, `F-03`, `F-04`):** Atomic workspace provisioning, strict `workspaceId` tenant isolation, `OWNER`/`ADMIN`/`EDITOR`/`VIEWER` live PostgreSQL membership enforcement, ownership transfer (`ISS-003`), email-bound SHA-256 shareable invitations with anti-replay/expiry.
@@ -31,7 +31,7 @@ All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integrati
 
 ---
 
-## 3. Actual Architecture & Technology Stack ([ARCHITECTURE.md](ARCHITECTURE.md), `DECISIONS/ADR-001`–`ADR-019`)
+## 3. Actual Architecture & Technology Stack ([ARCHITECTURE.md](../../ARCHITECTURE.md), `DECISIONS/ADR-001`–`ADR-019`)
 
 - **Frontend:** React 19, TypeScript, Vite 8 (Rolldown chunking), Tailwind CSS v4, Lucide Icons, Tiptap v3, Yjs, `@dnd-kit`, Socket.IO Client
 - **Backend:** Node.js (`^20.19.0 || ^22.12.0 || >=24.0.0`, declared in `package.json` `"engines"`, verified on `v24.8.0`), NestJS 11 (CommonJS modular monolith), Socket.IO (`/collaboration`), Prisma 7 (`@prisma/adapter-pg`), Argon2id, Swagger/OpenAPI (`/api/docs` enabled automatically outside production; disabled by default when `NODE_ENV=production` unless `SWAGGER_ENABLED=true`)
@@ -40,14 +40,14 @@ All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integrati
 
 ---
 
-## 4. Database Design Summary ([DATABASE_DESIGN.md](DATABASE_DESIGN.md))
+## 4. Database Design Summary ([DATABASE_DESIGN.md](../engineering/DATABASE_DESIGN.md))
 
 - **14 Prisma Models** across `users`, `refresh_tokens`, `workspaces`, `workspace_members`, `workspace_invitations`, `documents`, `document_updates`, `document_versions`, `boards`, `board_columns`, `tasks`, `comments`, `notifications`, and `activity_logs`.
 - **4 Migrations:** `20261208164018_init`, `20261208170449_add_document_generation_and_archived_at`, `20261208180000_add_phase3_productivity_features` (`pg_trgm`), `20261209000000_phase4_search_optimization` (`STORED` generated weighted `search_vector` + GIN indexes).
 
 ---
 
-## 5. Security Design Summary ([SECURITY.md](SECURITY.md), [FINAL_CODE_REVIEW.md](FINAL_CODE_REVIEW.md))
+## 5. Security Design Summary ([SECURITY.md](../../SECURITY.md), [FINAL_CODE_REVIEW.md](FINAL_CODE_REVIEW.md))
 
 - Passwords hashed with Argon2id; refresh & invitation secrets stored exclusively as SHA-256 hashes; refresh reuse revokes the token family cleanly.
 - Backend HTTP guards and WebSocket batch commits verify live PostgreSQL `workspace_members` rows (`CONTENT_WRITE`), session revocations (`logoutAll`, password change), and document archive state immediately.
@@ -57,7 +57,7 @@ All **98 / 98 automated tests** (`54` unit, `32` live PostgreSQL/Redis integrati
 
 ---
 
-## 6. Performance Improvements & Benchmark Methodology ([BENCHMARKS.md](BENCHMARKS.md), [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md))
+## 6. Performance Improvements & Benchmark Methodology ([BENCHMARKS.md](../engineering/BENCHMARKS.md), [PERFORMANCE_REPORT.md](../engineering/PERFORMANCE_REPORT.md))
 
 Measured on Windows 11 (`AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`, local Docker Postgres 16 + Redis 7, compiled `NODE_ENV=production` backend):
 
@@ -67,7 +67,7 @@ Measured on Windows 11 (`AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`
 
 ---
 
-## 7. Final Release-Closure Verification Counts ([TEST_REPORT.md](TEST_REPORT.md))
+## 7. Final Release-Closure Verification Counts ([TEST_REPORT.md](../../TEST_REPORT.md))
 
 - **Compose Config Validation (`docker-compose.prod.yml` & `docker-compose.prod.local.yml`):** **PASS** (`exit 0`)
 - **Backend Lint (`oxlint --type-aware`):** `0` warnings / `0` errors (`105` files, `471 ms`)
@@ -88,15 +88,15 @@ Measured on Windows 11 (`AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`
 
 ## 8. Engineering Failures (`ISS-001`–`ISS-010`), Technical Debt & Scope Boundaries
 
-- **Resolved Engineering Issues ([FAILURE_LOG.md](FAILURE_LOG.md)):** `ISS-001` (NestJS 12 ESM vs CJS Jest mismatch), `ISS-002` (transaction rollback swallowed `EXPIRED`), `ISS-003` (`READ COMMITTED` transferOwnership race), `ISS-004` (`handleConnection` async WS auth race), `ISS-005`/`ISS-006` (offline disconnect + orphaned `pendingAckIds`), `ISS-007` (Windows undrained stdio pipe deadlock), `ISS-008` (PG 16 unquoted `ts_headline` options), `ISS-009` (HTML `autoFocus` stole focus prior to `useFocusTrap`), `ISS-011` (`npm@10` vs `npm@11` backend lockfile sync on Node 22 CI), `ISS-012` (`smoke-docker.mjs` post-restart board task assertion).
+- **Resolved Engineering Issues ([FAILURE_LOG.md](../../FAILURE_LOG.md)):** `ISS-001` (NestJS 12 ESM vs CJS Jest mismatch), `ISS-002` (transaction rollback swallowed `EXPIRED`), `ISS-003` (`READ COMMITTED` transferOwnership race), `ISS-004` (`handleConnection` async WS auth race), `ISS-005`/`ISS-006` (offline disconnect + orphaned `pendingAckIds`), `ISS-007` (Windows undrained stdio pipe deadlock), `ISS-008` (PG 16 unquoted `ts_headline` options), `ISS-009` (HTML `autoFocus` stole focus prior to `useFocusTrap`), `ISS-011` (`npm@10` vs `npm@11` backend lockfile sync on Node 22 CI), `ISS-012` (`smoke-docker.mjs` post-restart board task assertion).
 - **Environment Note:** `ISS-010` / `TD-009` (Windows host Docker Desktop proxy `http.docker.internal:3128` x509 error on `auth.docker.io` remains a local host proxy quirk; full production Docker builds & stack persistence verified cleanly on GitHub Actions `ubuntu-latest`).
-- **Open Technical Debt & Deferred Scope ([TECHNICAL_DEBT.md](TECHNICAL_DEBT.md)):** `TD-001` (`REDIS_PORT=6380`), `TD-002` (`prisma -> effect`), `TD-004`/`TD-005` (single-instance Node collaboration/throttler boundary `P4-16`), `TD-006` (`socket.io-client -> ws`), plus deferred `F-16` file attachments and selection-anchored Yjs inline comments.
+- **Open Technical Debt & Deferred Scope ([TECHNICAL_DEBT.md](../engineering/TECHNICAL_DEBT.md)):** `TD-001` (`REDIS_PORT=6380`), `TD-002` (`prisma -> effect`), `TD-004`/`TD-005` (single-instance Node collaboration/throttler boundary `P4-16`), `TD-006` (`socket.io-client -> ws`), plus deferred `F-16` file attachments and selection-anchored Yjs inline comments.
 
 ---
 
 ## 9. Installation, Demo & Key Commit References
 
-- **Install & Seed:** `docker compose up -d postgres redis`, run Prisma migrations (`--config prisma7.config.ts`) & builds, run `node scripts/seed-demo.mjs` for `"Product Engineering Team"` (`owner@syncspace.demo` / `SyncSpaceDemo1!`), inspect [DEPLOYMENT.md](DEPLOYMENT.md) and [`docs/assets/demo-walkthrough.webm`](docs/assets/demo-walkthrough.webm).
+- **Install & Seed:** `docker compose up -d postgres redis`, run Prisma migrations (`--config prisma7.config.ts`) & builds, run `node scripts/seed-demo.mjs` for `"Product Engineering Team"` (`owner@syncspace.demo` / `SyncSpaceDemo1!`), inspect [DEPLOYMENT.md](../../DEPLOYMENT.md) and [`docs/assets/demo-walkthrough.webm`](../assets/demo-walkthrough.webm).
 - **Phase Milestone Commits (`git log --oneline`):**
   - Phase 3 Complete: `5d13d0b`
   - Phase 4 Optimization, Audit & Acceptance: `1ad5fbc`, `7f8e601`, `d8e7533`, `6f231c7`, `0301e94`, `e20f450`, `fea8eb3`, `511214c`, `1bdfdb7`, `3009531`, `456092a`
@@ -108,6 +108,6 @@ Measured on Windows 11 (`AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`
 ## 10. Published GitHub Repository & License Status
 
 - **Repository URL:** [`https://github.com/SathvikBhaskar/syncspace`](https://github.com/SathvikBhaskar/syncspace)
-- **License File:** Published at [`LICENSE`](LICENSE) (MIT License, `Copyright (c) 2026 SathvikBhaskar`)
+- **License File:** Published at [`LICENSE`](../../LICENSE) (MIT License, `Copyright (c) 2026 SathvikBhaskar`)
 - **About Description (for GitHub Repo Settings UI if applying manually without `gh` CLI):** `Real-time collaborative workspace with CRDT synchronization, durable group commits, transactional task management, and indexed PostgreSQL search.`
 - **Topics:** `typescript`, `react`, `nestjs`, `postgresql`, `redis`, `websocket`, `yjs`, `crdt`, `collaboration`, `kanban`, `full-stack`, `docker`

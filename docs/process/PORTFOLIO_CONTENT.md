@@ -29,13 +29,13 @@ SyncSpace bridges collaborative document editing and structured project tracking
 
 ## Screenshots
 
-- [`docs/assets/landing.png`](docs/assets/landing.png) — Public landing page & value overview
-- [`docs/assets/workspace-dashboard.png`](docs/assets/workspace-dashboard.png) — Workspace overview dashboard
-- [`docs/assets/collaborative-editor.png`](docs/assets/collaborative-editor.png) — Tiptap + Yjs collaborative editor & sync badge
-- [`docs/assets/kanban-board.png`](docs/assets/kanban-board.png) — Multi-column `@dnd-kit` Kanban board
-- [`docs/assets/task-details.png`](docs/assets/task-details.png) — Task drawer & threaded `@mentions`
-- [`docs/assets/command-search.png`](docs/assets/command-search.png) — `Ctrl/Cmd+K` global workspace search
-- [`docs/assets/architecture.svg`](docs/assets/architecture.svg) — System architecture diagram
+- [`docs/assets/landing.png`](../assets/landing.png) — Public landing page & value overview
+- [`docs/assets/workspace-dashboard.png`](../assets/workspace-dashboard.png) — Workspace overview dashboard
+- [`docs/assets/collaborative-editor.png`](../assets/collaborative-editor.png) — Tiptap + Yjs collaborative editor & sync badge
+- [`docs/assets/kanban-board.png`](../assets/kanban-board.png) — Multi-column `@dnd-kit` Kanban board
+- [`docs/assets/task-details.png`](../assets/task-details.png) — Task drawer & threaded `@mentions`
+- [`docs/assets/command-search.png`](../assets/command-search.png) — `Ctrl/Cmd+K` global workspace search
+- [`docs/assets/architecture.svg`](../assets/architecture.svg) — System architecture diagram
 
 ## Known Limitations (Honest Scope Boundaries)
 

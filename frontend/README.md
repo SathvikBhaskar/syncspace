@@ -1,32 +1,26 @@
-# React + TypeScript + Vite
+# SyncSpace Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 + TypeScript + Vite 8 collaborative workspace client for **SyncSpace**.
 
-Currently, two official plugins are available:
+## Architecture (`src/`)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Auth & Multi-Tab Coordination (`lib/api.ts`, `contexts/AuthContext.tsx`):** Holds `15m` access JWTs strictly in memory, coordinates cross-tab cookie refresh via `navigator.locks` and `BroadcastChannel`, and pairs cookie requests with `X-Requested-With: SyncSpace`.
+- **Route Code Splitting (`App.tsx`, `vite.config.ts`):** Lazy-loaded route chunks protected by `ChunkErrorBoundary` keep the landing (`/`) and sign-in (`/login`) initial JS payloads lightweight without shipping editor/board libraries upfront.
+- **Collaborative Editor (`pages/DocumentEditorPage.tsx`, `lib/yjs-socket-provider.ts`):** Tiptap v3 + Yjs binary delta synchronization over Socket.IO `/collaboration`, Awareness peer cursors, offline buffering with reconnect state-vector sync, URL link sanitization, and version restoration handling.
+- **Kanban, Comments & Search (`pages/BoardDetailPage.tsx`, `components/`):** `@dnd-kit` drag-and-drop and keyboard movement with optimistic rollback on `409 Conflict`, live `board:event` and notification push, `@mention` composer, `Ctrl/Cmd+K` search modal, dark/light themes, and accessible focus-trap dialogs (`useFocusTrap.ts`).
 
-## React Compiler
+## Requirements & Commands
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Node.js:** `^20.19.0 || ^22.12.0 || >=24.0.0`
 
-## Expanding the Oxlint configuration
+```bash
+npm ci
+npm run dev          # Vite dev server (:5173)
+npm run lint         # Oxlint static check
+npm run build        # tsc -b + vite build
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+# From repository root (boots backend on :3001 against syncspace_test + Vite on :5173):
+node scripts/run-e2e.mjs
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+See the root [README.md](../README.md) and [DEPLOYMENT.md](../DEPLOYMENT.md) for full setup and Nginx production bundling details.
