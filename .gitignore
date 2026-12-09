@@ -43,3 +43,9 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Local-only internal process, interview prep, and phase reports (kept locally, excluded from GitHub)
+docs/process/
+docs/reports/
+docs/engineering/FEATURE_MATRIX.md
+docs/engineering/REFERENCES.md

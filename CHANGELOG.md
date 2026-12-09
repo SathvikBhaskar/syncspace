@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file using [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] — Unreleased (Pending Tag Authorization)
+
+### Security
+- **Immediate Access JWT Revocation (`ISS-013`, `0b0b113`):** Added `User.tokenVersion` (`20261209153000_add_user_token_version`) and signed numeric `tv` claims into access tokens; `AuthService.logoutAll` and `UsersService.changePassword` increment `tokenVersion` atomically alongside refresh-token revocation, and both HTTP `JwtStrategy` and WebSocket `CollaborationAuthService` reject stale `tv` tokens immediately.
+- **Required Production Credentials & Proxy Trust (`e2b0c7b`):** Removed predictable password and JWT secret fallbacks from `docker-compose.prod.yml` (`:?... is required`), added production placeholder/identical-secret rejection and bounded `TRUST_PROXY` validation in `env.validation.ts` + `main.ts`, and updated `smoke-docker.mjs` / `ci.yml` to generate ephemeral secrets.
+- **Localhost Port Binding & Demo Seed Guard (`e2b0c7b`):** Bound dev PostgreSQL (`5432`) and Redis (`6380`) in `docker-compose.yml` and local smoke edge (`8080`) in `docker-compose.prod.local.yml` strictly to `127.0.0.1`; updated `scripts/seed-demo.mjs` to reject `NODE_ENV=production`, `prod`-named DBs, and non-loopback targets unless explicitly overridden.
+- **Dependabot:** Added `.github/dependabot.yml` for weekly `npm`, `docker`, and `github-actions` security updates.
+
+### Changed
+- **Repository Presentation & Docs Hygiene (`fc1b9d4`, `7e07493`):** Replaced starter `backend/README.md` and `frontend/README.md` with SyncSpace module docs, streamlined root `README.md` (with CI/MIT/TypeScript/v1.0.0 badges and prominent demo video link), moved engineering reference docs into `docs/engineering/`, and kept internal study/phase notes out of the public GitHub tree while preserving local copies.
+
+## [1.0.0] — 2026-12-09
+
+- Tagged `v1.0.0` at `da4b497` after MIT `LICENSE` publication, release-closure hardening (`COOKIE_SECURE=true`, `SWAGGER_ENABLED=false` by default in production), passing all 4 GitHub Actions CI jobs (`48268315656`), and full Docker Compose stack + restart-recovery verification on `ubuntu-latest`.
+
 ## [1.0.0-rc1] — 2026-12-09 (Phase 5 Final Release Candidate)
 
 ### Added

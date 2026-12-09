@@ -316,3 +316,21 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Regression Tests Added:** Live `scripts/smoke-docker.mjs --compose-project syncspace-ci-prod` restart recovery check in `.github/workflows/ci.yml`.
 - **Current Resolution Status:** RESOLVED
 - **Lessons Learned:** Always verify newly added post-restart script paths against live service return schemas, not assumptions about nested payloads.
+
+---
+
+## ISS-013 — Unexpired Access JWT Remained Accepted for HTTP & WS Reconnection After `logoutAll` and `changePassword`
+
+- **Issue ID:** ISS-013
+- **Related Task ID:** Post-`v1.0.0` External Audit Security Remediation
+- **Date Identified:** 2026-12-09
+- **Expected Behavior:** Calling `POST /api/v1/auth/logout-all` or `PATCH /api/v1/users/me/password` must immediately invalidate previously issued access JWTs for both HTTP endpoints and new WebSocket `/collaboration` handshakes (not only refresh cookies and already-open sockets).
+- **Actual Behavior:** Source inspection identified that while `logoutAll` and `changePassword` revoked PostgreSQL `refresh_tokens` and emitted `user.sessions_revoked` to active rooms, `JwtStrategy.validate` and `CollaborationAuthService.authenticateSocket` checked only signature, expiration, `type === 'access'`, and user existence (`id`), allowing an already-issued 15-minute access JWT to succeed on HTTP requests and new Socket.IO connections until expiry.
+- **Steps to Reproduce:** Log in to obtain an access JWT, call `POST /api/v1/auth/logout-all` or `PATCH /api/v1/users/me/password`, then replay the earlier access JWT against `GET /api/v1/auth/me` or a new `/collaboration` Socket.IO connection.
+- **Root Cause:** Stateless access JWT payloads lacked a DB-backed session version claim (`tokenVersion`) checked against `users.token_version`.
+- **Alternative Solutions Considered:** Short-lived Redis JTI blacklist per access token (requires tracking every issued token and Redis outage fallback); adding an integer `token_version` column on `users` keeps validation inside the existing single PostgreSQL user lookup (`JwtStrategy.validate` & `CollaborationAuthService.authenticateSocket`) with atomic `Prisma` increment inside `$transaction`.
+- **Fix Implemented:** Added `User.tokenVersion` (`20261209153000_add_user_token_version`), included `tv` claim in `AuthService.signAccessToken`, enforced `user.tokenVersion === payload.tv` in both `JwtStrategy` and `CollaborationAuthService`, and atomically incremented `tokenVersion` inside `AuthService.logoutAll` and `UsersService.changePassword` transactions (`0b0b113`).
+- **Verification Results:** Unit tests (`jwt.strategy.spec.ts`, `auth.service.spec.ts`, `users.service.spec.ts` — `63/63`), live HTTP & Socket.IO revocation tests (`auth-users.integration.spec.ts`, `phase4-collaboration-races.integration.spec.ts` — `32/32`), and full Playwright E2E (`11/11`) all passed cleanly.
+- **Regression Tests Added:** `backend/src/auth/strategies/jwt.strategy.spec.ts`, `backend/test/auth-users.integration.spec.ts` (`logout-all` & `changePassword` HTTP `401`), and `backend/test/phase4-collaboration-races.integration.spec.ts` (`AUTH_REQUIRED` WS reconnect rejection after both `logoutAll` & `changePassword`).
+- **Current Resolution Status:** RESOLVED
+- **Lessons Learned:** Revoking refresh tokens and kicking live sockets is insufficient if short-lived access JWTs are checked purely by existence rather than a monotonically incremented session version.
