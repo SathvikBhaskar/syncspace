@@ -239,22 +239,29 @@ jobs:
             sleep 1
           done
 
-          MIGRATOR_EXIT=$(docker inspect -f '{{.State.ExitCode}}' syncspace-ci-prod-migrator-1)
-          echo "Migrator exit code: $MIGRATOR_EXIT"
+          COMPOSE_ARGS="-p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml"
+
+          MIGRATOR_CID=$(docker compose $COMPOSE_ARGS ps -a -q migrator)
+          [ -n "$MIGRATOR_CID" ]
+          MIGRATOR_EXIT=$(docker inspect -f '{{.State.ExitCode}}' "$MIGRATOR_CID")
+          echo "Migrator ($MIGRATOR_CID) exit code: $MIGRATOR_EXIT"
           [ "$MIGRATOR_EXIT" = "0" ]
 
-          PG_PORTS=$(docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml port postgres 5432 2>&1 || true)
-          REDIS_PORTS=$(docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml port redis 6379 2>&1 || true)
-          echo "Postgres host ports: $PG_PORTS"
-          echo "Redis host ports: $REDIS_PORTS"
-          echo "$PG_PORTS" | grep -qiE "no public port|not published|error" || [ -z "$PG_PORTS" ]
-          echo "$REDIS_PORTS" | grep -qiE "no public port|not published|error" || [ -z "$REDIS_PORTS" ]
+          PG_CID=$(docker compose $COMPOSE_ARGS ps -q postgres)
+          REDIS_CID=$(docker compose $COMPOSE_ARGS ps -q redis)
+          [ -n "$PG_CID" ] && [ -n "$REDIS_CID" ]
+          PG_PUB=$(docker inspect -f '{{range $p, $conf := .NetworkSettings.Ports}}{{if $conf}}{{$p}}{{end}}{{end}}' "$PG_CID")
+          REDIS_PUB=$(docker inspect -f '{{range $p, $conf := .NetworkSettings.Ports}}{{if $conf}}{{$p}}{{end}}{{end}}' "$REDIS_CID")
+          echo "Postgres published host ports: '${PG_PUB}'"
+          echo "Redis published host ports: '${REDIS_PUB}'"
+          [ -z "$PG_PUB" ]
+          [ -z "$REDIS_PUB" ]
 
-          BE_UID=$(docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml exec -T backend id -u)
-          FE_UID=$(docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml exec -T frontend id -u)
+          BE_UID=$(docker compose $COMPOSE_ARGS exec -T backend id -u | tr -d '\r\n')
+          FE_UID=$(docker compose $COMPOSE_ARGS exec -T frontend id -u | tr -d '\r\n')
           echo "Backend UID=$BE_UID, Frontend UID=$FE_UID"
-          [ "$BE_UID" != "0" ]
-          [ "$FE_UID" != "0" ]
+          [ -n "$BE_UID" ] && [ "$BE_UID" != "0" ]
+          [ -n "$FE_UID" ] && [ "$FE_UID" != "0" ]
 
       - name: Run full Compose smoke verification (Auth, WS/Yjs, Kanban, Search, No Demo Seed, Restart Recovery)
         run: node scripts/smoke-docker.mjs --compose-project syncspace-ci-prod
