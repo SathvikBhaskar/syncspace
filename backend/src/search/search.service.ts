@@ -144,7 +144,7 @@ export class SearchService {
           d.title AS title,
           coalesce(d.plain_text, '') AS snippet_source,
           (
-            ts_rank_cd(d.search_vector, fq.tsq) * 2.0
+            ts_rank_cd(d.search_vector, (SELECT tsq FROM fts_query)) * 2.0
             + CASE WHEN d.title ILIKE ${likePattern} ESCAPE '\\' THEN 0.5 ELSE 0 END
           )::double precision AS score,
           d.updated_at AS "updatedAt",
@@ -154,11 +154,10 @@ export class SearchService {
           NULL::timestamp AS "completedAt",
           d.is_archived AS "isArchived"
         FROM documents d
-        CROSS JOIN fts_query fq
-        WHERE fq.tsq IS NOT NULL
+        WHERE (SELECT tsq FROM fts_query) IS NOT NULL
           AND d.workspace_id = ${workspaceId}::uuid
           AND (${includeArchived}::boolean OR d.is_archived = false)
-          AND d.search_vector @@ fq.tsq
+          AND d.search_vector @@ (SELECT tsq FROM fts_query)
       `);
     }
 
@@ -171,7 +170,7 @@ export class SearchService {
           b.name AS title,
           coalesce(b.description, '') AS snippet_source,
           (
-            ts_rank_cd(b.search_vector, fq.tsq) * 2.0
+            ts_rank_cd(b.search_vector, (SELECT tsq FROM fts_query)) * 2.0
             + CASE WHEN b.name ILIKE ${likePattern} ESCAPE '\\' THEN 0.5 ELSE 0 END
           )::double precision AS score,
           b.updated_at AS "updatedAt",
@@ -181,11 +180,10 @@ export class SearchService {
           NULL::timestamp AS "completedAt",
           b.is_archived AS "isArchived"
         FROM boards b
-        CROSS JOIN fts_query fq
-        WHERE fq.tsq IS NOT NULL
+        WHERE (SELECT tsq FROM fts_query) IS NOT NULL
           AND b.workspace_id = ${workspaceId}::uuid
           AND (${includeArchived}::boolean OR b.is_archived = false)
-          AND b.search_vector @@ fq.tsq
+          AND b.search_vector @@ (SELECT tsq FROM fts_query)
       `);
     }
 
@@ -198,7 +196,7 @@ export class SearchService {
           t.title AS title,
           coalesce(t.description, '') AS snippet_source,
           (
-            ts_rank_cd(t.search_vector, fq.tsq) * 2.0
+            ts_rank_cd(t.search_vector, (SELECT tsq FROM fts_query)) * 2.0
             + CASE WHEN t.title ILIKE ${likePattern} ESCAPE '\\' THEN 0.5 ELSE 0 END
           )::double precision AS score,
           t.updated_at AS "updatedAt",
@@ -208,13 +206,12 @@ export class SearchService {
           t.completed_at AS "completedAt",
           t.is_archived AS "isArchived"
         FROM tasks t
-        CROSS JOIN fts_query fq
         INNER JOIN boards b ON b.id = t.board_id
         INNER JOIN board_columns bc ON bc.id = t.column_id
-        WHERE fq.tsq IS NOT NULL
+        WHERE (SELECT tsq FROM fts_query) IS NOT NULL
           AND t.workspace_id = ${workspaceId}::uuid
           AND (${includeArchived}::boolean OR (t.is_archived = false AND b.is_archived = false AND bc.is_archived = false))
-          AND t.search_vector @@ fq.tsq
+          AND t.search_vector @@ (SELECT tsq FROM fts_query)
       `);
     }
 
