@@ -80,7 +80,7 @@ describe('Auth & Users Integration + Security Regression (real PostgreSQL + Redi
       .expect(401);
 
     const expiredJwt = await jwtService.signAsync(
-      { sub: '00000000-0000-0000-0000-000000000001', email: 'alice@example.com', type: 'access' },
+      { sub: '00000000-0000-0000-0000-000000000001', email: 'alice@example.com', type: 'access', tv: 0 },
       { expiresIn: -10 },
     );
 
@@ -184,6 +184,12 @@ describe('Auth & Users Integration + Security Regression (real PostgreSQL + Redi
 
     expect(pwRes.body.revokedSessions).toBeGreaterThanOrEqual(1);
 
+    // Old access token must also be rejected immediately after password change (tokenVersion bumped).
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(401);
+
     // Old refresh cookie is now rejected.
     await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
@@ -191,13 +197,30 @@ describe('Auth & Users Integration + Security Regression (real PostgreSQL + Redi
       .set('X-Requested-With', 'SyncSpace')
       .expect(401);
 
-    // Login with new password succeeds, then logout revokes cookie.
+    // Login with new password succeeds, then logoutAll invalidates the unexpired access JWT immediately.
     const newLogin = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({ email: 'alice@example.com', password: 'EvenStrongerPass2!' })
       .expect(200);
 
-    const cookie2 = newLogin.headers['set-cookie'][0];
+    const freshAccessToken = newLogin.body.accessToken as string;
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout-all')
+      .set('Authorization', `Bearer ${freshAccessToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${freshAccessToken}`)
+      .expect(401);
+
+    // Re-login and verify single-session logout revokes cookie.
+    const thirdLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: 'alice@example.com', password: 'EvenStrongerPass2!' })
+      .expect(200);
+
+    const cookie2 = thirdLogin.headers['set-cookie'][0];
     await request(app.getHttpServer())
       .post('/api/v1/auth/logout')
       .set('Cookie', cookie2)

@@ -89,7 +89,10 @@ export class UsersService {
     const revokedCount = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: userId },
-        data: { passwordHash: newHash },
+        data: {
+          passwordHash: newHash,
+          tokenVersion: { increment: 1 },
+        },
       });
 
       const revoked = await tx.refreshToken.updateMany({

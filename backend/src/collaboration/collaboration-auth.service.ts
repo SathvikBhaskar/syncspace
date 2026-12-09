@@ -72,21 +72,26 @@ export class CollaborationAuthService {
         secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
       });
 
-      if (payload.type !== 'access' || !payload.sub) {
+      if (payload.type !== 'access' || !payload.sub || typeof payload.tv !== 'number') {
         return null;
       }
 
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
-        select: SAFE_USER_SELECT,
+        select: {
+          ...SAFE_USER_SELECT,
+          tokenVersion: true,
+        },
       });
 
-      if (!user) {
+      if (!user || user.tokenVersion !== payload.tv) {
         return null;
       }
 
+      const { tokenVersion: _tokenVersion, ...safeUser } = user;
+
       return {
-        user,
+        user: safeUser,
         expMs: (payload.exp ?? Math.floor(Date.now() / 1000) + 900) * 1000,
       };
     } catch {

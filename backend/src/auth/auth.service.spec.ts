@@ -111,6 +111,29 @@ describe('AuthService', () => {
     );
   });
 
+  it('increments user tokenVersion and revokes refresh tokens atomically on logoutAll', async () => {
+    const userUpdate = jest.fn().mockResolvedValue({ id: 'u1', tokenVersion: 1 });
+    const tokenUpdateMany = jest.fn().mockResolvedValue({ count: 2 });
+    prismaMock.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        user: { update: userUpdate },
+        refreshToken: { updateMany: tokenUpdateMany },
+      }),
+    );
+
+    const count = await service.logoutAll('u1');
+    expect(count).toBe(2);
+    expect(userUpdate).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { tokenVersion: { increment: 1 } },
+    });
+    expect(tokenUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1', revokedAt: null },
+      }),
+    );
+  });
+
   it('parses duration strings cleanly', () => {
     expect(parseDurationToMs('15m', 1000)).toBe(900_000);
     expect(parseDurationToMs('7d', 1000)).toBe(604_800_000);

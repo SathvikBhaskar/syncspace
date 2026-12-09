@@ -68,7 +68,7 @@ export class AuthService {
     const familyId = randomUUID();
     const expiresAt = this.getRefreshExpiryDate();
 
-    const user = await this.prisma.$transaction(async (tx) => {
+    const { user, tokenVersion } = await this.prisma.$transaction(async (tx) => {
       const createdUser = await tx.user.create({
         data: {
           email,
@@ -76,7 +76,10 @@ export class AuthService {
           passwordHash,
           avatarColor,
         },
-        select: SAFE_USER_SELECT,
+        select: {
+          ...SAFE_USER_SELECT,
+          tokenVersion: true,
+        },
       });
 
       await tx.refreshToken.create({
@@ -90,10 +93,11 @@ export class AuthService {
         },
       });
 
-      return createdUser;
+      const { tokenVersion: tv, ...safeCreatedUser } = createdUser;
+      return { user: safeCreatedUser, tokenVersion: tv };
     });
 
-    const accessToken = await this.signAccessToken(user);
+    const accessToken = await this.signAccessToken(user, tokenVersion);
 
     return { accessToken, refreshToken: rawRefreshToken, user };
   }
@@ -105,6 +109,7 @@ export class AuthService {
       select: {
         ...SAFE_USER_SELECT,
         passwordHash: true,
+        tokenVersion: true,
       },
     });
 
@@ -122,7 +127,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const { passwordHash: _removed, ...safeUser } = userWithHash;
+    const { passwordHash: _removed, tokenVersion, ...safeUser } = userWithHash;
     const rawRefreshToken = this.generateOpaqueToken();
     const tokenHash = this.hashToken(rawRefreshToken);
     const familyId = randomUUID();
@@ -139,7 +144,7 @@ export class AuthService {
       },
     });
 
-    const accessToken = await this.signAccessToken(safeUser);
+    const accessToken = await this.signAccessToken(safeUser, tokenVersion);
 
     return { accessToken, refreshToken: rawRefreshToken, user: safeUser };
   }
@@ -157,7 +162,10 @@ export class AuthService {
         where: { tokenHash },
         include: {
           user: {
-            select: SAFE_USER_SELECT,
+            select: {
+              ...SAFE_USER_SELECT,
+              tokenVersion: true,
+            },
           },
         },
       });
@@ -226,10 +234,12 @@ export class AuthService {
         return { kind: 'reused' as const };
       }
 
+      const { tokenVersion: rotatedTv, ...safeRotatedUser } = existing.user;
       return {
         kind: 'rotated' as const,
         nextRawToken,
-        user: existing.user,
+        user: safeRotatedUser,
+        tokenVersion: rotatedTv,
       };
     });
 
@@ -243,7 +253,10 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token has expired');
     }
 
-    const accessToken = await this.signAccessToken(rotationResult.user);
+    const accessToken = await this.signAccessToken(
+      rotationResult.user,
+      rotationResult.tokenVersion,
+    );
     return {
       accessToken,
       refreshToken: rotationResult.nextRawToken,
@@ -269,20 +282,30 @@ export class AuthService {
   }
 
   async logoutAll(userId: string): Promise<number> {
-    const result = await this.prisma.refreshToken.updateMany({
-      where: {
-        userId,
-        revokedAt: null,
-      },
-      data: {
-        revokedAt: new Date(),
-      },
+    const revokedCount = await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { tokenVersion: { increment: 1 } },
+      });
+
+      const result = await tx.refreshToken.updateMany({
+        where: {
+          userId,
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: new Date(),
+        },
+      });
+
+      return result.count;
     });
+
     this.collabEvents?.emitSessionsRevoked({
       userId,
       reason: 'All sessions were revoked',
     });
-    return result.count;
+    return revokedCount;
   }
 
   async hashPassword(password: string): Promise<string> {
@@ -316,11 +339,12 @@ export class AuthService {
     return new Date(Date.now() + this.getRefreshMaxAgeMs());
   }
 
-  private async signAccessToken(user: AuthenticatedUser): Promise<string> {
+  private async signAccessToken(user: AuthenticatedUser, tokenVersion: number): Promise<string> {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
       type: 'access',
+      tv: tokenVersion,
     };
     return this.jwtService.signAsync(payload);
   }

@@ -196,7 +196,7 @@ describe('Phase 4 Collaboration Concurrency, Authz & Restoration Races (live Pos
 
     // 1. Short-lived 1-second JWT expiring mid-batch.
     const shortToken = await jwtService.signAsync(
-      { sub: owner.userId, email: owner.email, type: 'access' },
+      { sub: owner.userId, email: owner.email, type: 'access', tv: 0 },
       { expiresIn: '1s' },
     );
     roomManager.configureBatching({ mode: 'batched', batchWindowMs: 1200, maxBatchSize: 32 });
@@ -230,6 +230,44 @@ describe('Phase 4 Collaboration Concurrency, Authz & Restoration Races (live Pos
     await authService.logoutAll(editor.userId);
     const logoutErr = await logoutErrP;
     expect(logoutErr.code).toBe('AUTH_EXPIRED');
+
+    // 3. Reconnecting with the previously revoked access token must be rejected during WS handshake.
+    const revokedReconnectSock = connectSocket(baseUrl, editor.accessToken);
+    const reconnectErr = await new Promise<Error>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('Expected revoked reconnect rejection')), 3000);
+      revokedReconnectSock.once('connect', () => {
+        clearTimeout(t);
+        reject(new Error('Revoked token should not reconnect'));
+      });
+      revokedReconnectSock.once('connect_error', (err) => {
+        clearTimeout(t);
+        resolve(err);
+      });
+    });
+    expect(reconnectErr.message).toBe('AUTH_REQUIRED');
+    revokedReconnectSock.close();
+
+    // 4. Changing password revokes unexpired access tokens on subsequent WS reconnection as well.
+    await request(app.getHttpServer())
+      .patch('/api/v1/users/me/password')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ currentPassword: 'StrongPassword1!', newPassword: 'UpdatedPassword123!' })
+      .expect(200);
+
+    const pwRevokedSock = connectSocket(baseUrl, owner.accessToken);
+    const pwReconnectErr = await new Promise<Error>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('Expected password-revoked reconnect rejection')), 3000);
+      pwRevokedSock.once('connect', () => {
+        clearTimeout(t);
+        reject(new Error('Password-revoked token should not reconnect'));
+      });
+      pwRevokedSock.once('connect_error', (err) => {
+        clearTimeout(t);
+        resolve(err);
+      });
+    });
+    expect(pwReconnectErr.message).toBe('AUTH_REQUIRED');
+    pwRevokedSock.close();
 
     const loaded = await persistence.loadDocumentState(documentId);
     expect(extractPlainTextFromYDoc(loaded.doc)).toBe('');

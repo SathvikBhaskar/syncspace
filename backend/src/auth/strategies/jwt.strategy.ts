@@ -9,6 +9,7 @@ export interface JwtPayload {
   sub: string;
   email: string;
   type: 'access';
+  tv: number;
 }
 
 export const SAFE_USER_SELECT = {
@@ -35,19 +36,23 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
-    if (payload.type !== 'access' || !payload.sub) {
+    if (payload.type !== 'access' || !payload.sub || typeof payload.tv !== 'number') {
       throw new UnauthorizedException('Invalid access token');
     }
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: SAFE_USER_SELECT,
+      select: {
+        ...SAFE_USER_SELECT,
+        tokenVersion: true,
+      },
     });
 
-    if (!user) {
+    if (!user || user.tokenVersion !== payload.tv) {
       throw new UnauthorizedException('User session is no longer valid');
     }
 
-    return user;
+    const { tokenVersion: _tokenVersion, ...safeUser } = user;
+    return safeUser;
   }
 }

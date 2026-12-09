@@ -86,7 +86,10 @@ describe('UsersService', () => {
     expect(result).toEqual({ revokedSessions: 3 });
     expect(userUpdate).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      data: { passwordHash: '$argon2id$new' },
+      data: {
+        passwordHash: '$argon2id$new',
+        tokenVersion: { increment: 1 },
+      },
     });
     expect(tokenUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({

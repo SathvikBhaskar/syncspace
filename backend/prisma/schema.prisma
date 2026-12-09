@@ -46,6 +46,7 @@ model User {
   name         String
   avatarColor  String   @default("#2563eb") @map("avatar_color")
   avatarUrl    String?  @map("avatar_url")
+  tokenVersion Int      @default(0) @map("token_version")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
