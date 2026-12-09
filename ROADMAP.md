@@ -106,18 +106,18 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | P5-01 | Resolve deployment blockers (`ISS-010` / `TD-009`) | P4-13 | BLOCKED | 2026-12-09 | — | Diagnosed host `http.docker.internal:3128` x509 TLS failure (`200 OK` on Windows host); refused TLS bypass; clean Linux CI runner verification queued in `ci.yml`. |
 | P5-02 | Final codebase, secret & dependency audit | P4-15 | VERIFIED | 2026-12-09 | 2026-12-09 | `FINAL_CODE_REVIEW.md` (`FCR-001`–`FCR-008`), 50-commit history scan (`0` non-test secrets, `0` machine paths), OSI license check, `npm audit` re-verified. |
-| P5-03 | Complete UI/UX review & visual polish | P5-02 | PLANNED | — | — | Live browser inspection across all routes & modals (`UI_REVIEW.md`), visual consistency polish, zero fake stats/gradients. |
-| P5-04 | Brand identity & lightweight public landing page | P5-03 | PLANNED | — | — | SVG wordmark/favicon, metadata, lazy `/` landing page without Tiptap/Yjs/dnd-kit/socket.io, payload measured. |
-| P5-05 | Responsive design & accessibility verification | P5-03, P5-04 | PLANNED | — | — | Playwright responsive matrix across `360px`–`1920px` widths (`0` horizontal overflow), keyboard & focus checks. |
+| P5-03 | Complete UI/UX review & visual polish | P5-02 | VERIFIED | 2026-12-09 | 2026-12-09 | Inspected live rendered screens in Chromium; fixed `AppShell` mobile/tablet header overflow, overview dates, & `TaskDetailDrawer` Escape (`UI_REVIEW.md`). |
+| P5-04 | Brand identity & lightweight public landing page | P5-03 | VERIFIED | 2026-12-09 | 2026-12-09 | Refined `favicon.svg`, `SyncSpaceLogo`, metadata, lazy `LandingPage` (`102.49 KiB` gzip, zero heavy deps). |
+| P5-05 | Responsive design & accessibility verification | P5-03, P5-04 | VERIFIED | 2026-12-09 | 2026-12-09 | Verified `0px` horizontal overflow across `60/60` checks (`360px`–`1920px` x 10 routes) + `phase5-landing-responsive.spec.ts`. |
 | P5-06 | Reproducible demonstration workspace seed | P5-02 | VERIFIED | 2026-12-09 | 2026-12-09 | Idempotent `scripts/seed-demo.mjs` verified (`seeded` -> `already-seeded`) with `Product Engineering Team`, 5 Yjs docs, Kanban board, comments & 4 roles. |
-| P5-07 | GitHub repository preparation & hygiene | P5-01..P5-06 | PLANNED | — | — | Clean repo structure, no machine paths/stale files, third-party license check, pending owner approval for `LICENSE` & remote push. |
-| P5-08 | Recruiter-grade `README.md` | P5-06, P5-07 | PLANNED | — | — | Concise technical README with genuine screenshots, SVG architecture diagram, honest benchmark table, setup/test commands & limitations. |
-| P5-09 | Application screenshots, architecture SVG & demo walkthrough | P5-03..P5-06 | PLANNED | — | — | Genuine Playwright captures in `docs/assets/*.png`, `architecture.svg`, and reproducible `record-demo.mjs` sequence. |
-| P5-10 | Zero-cost deployment evaluation | P5-01 | PLANNED | — | — | Honest evaluation of free-tier hosting constraints vs Node+PG+Redis+WS+TLS requirements in `DEPLOYMENT.md`. |
-| P5-11 | CI/CD & clean-room fresh clone reproducibility | P5-07, P5-08 | PLANNED | — | — | Verified fresh isolated clone install/lint/build/tests using documented steps; remote GitHub Actions execution pending authorized push. |
-| P5-12 | Resume & portfolio integration package | P5-08, P5-09 | PLANNED | — | — | Verified `RESUME_CONTENT.md` & `PORTFOLIO_CONTENT.md` backed by actual benchmarks and code. |
-| P5-13 | Comprehensive interview preparation & study guide | P5-02, P5-12 | PLANNED | — | — | 3-level `INTERVIEW_PREPARATION.md` updates, `CODEBASE_TOUR.md`, and 7-day `LEARNING_PLAN.md`. |
-| P5-14 | Final verification suite & release reports | P5-01..P5-13 | PLANNED | — | — | Full post-edit gate (backend+frontend+benchmarks+smoke+2x Playwright), `PHASE_5_ACCEPTANCE_REPORT.md` & `FINAL_REPORT.md`. |
+| P5-07 | GitHub repository preparation & hygiene | P5-01..P5-06 | VERIFIED | 2026-12-09 | 2026-12-09 | Verified clean `.gitignore`, templates, zero machine paths/secrets, permissive OSI deps; `LICENSE` (MIT recommended) pending owner approval. |
+| P5-08 | Recruiter-grade `README.md` | P5-06, P5-07 | VERIFIED | 2026-12-09 | 2026-12-09 | Technical `README.md` with genuine screenshots, `architecture.svg`, honest benchmark tables, library vs custom code separation, & limitations. |
+| P5-09 | Application screenshots, architecture SVG & demo walkthrough | P5-03..P5-06 | VERIFIED | 2026-12-09 | 2026-12-09 | Generated `12` PNG screenshots + `architecture.svg` + `23.6 s` `demo-walkthrough.webm` under `docs/assets/` via reproducible scripts. |
+| P5-10 | Zero-cost deployment evaluation | P5-01 | VERIFIED | 2026-12-09 | 2026-12-09 | Documented free-tier WebSocket/sleep/DB limits vs local Docker + CI verification honestly in `DEPLOYMENT.md`. |
+| P5-11 | CI/CD & clean-room fresh clone reproducibility | P5-07, P5-08 | IN PROGRESS | 2026-12-09 | — | Running isolated `git clone` clean-room `npm ci` + Prisma generate + lint/build/unit checks; remote GitHub Actions pending authorized push. |
+| P5-12 | Resume & portfolio integration package | P5-08, P5-09 | VERIFIED | 2026-12-09 | 2026-12-09 | Created `RESUME_CONTENT.md` (all 6 variants) and `PORTFOLIO_CONTENT.md` with verified benchmarks and screenshot references. |
+| P5-13 | Comprehensive interview preparation & study guide | P5-02, P5-12 | VERIFIED | 2026-12-09 | 2026-12-09 | Expanded `INTERVIEW_PREPARATION.md` across 6 domains (3 depth levels) + `ISS-001`–`ISS-010`, added `CODEBASE_TOUR.md` & 7-day `LEARNING_PLAN.md`. |
+| P5-14 | Final verification suite & release reports | P5-01..P5-13 | IN PROGRESS | 2026-12-09 | — | Pending clean-room check completion, final full post-edit test/benchmark/2x E2E gate, `PHASE_5_ACCEPTANCE_REPORT.md` & `FINAL_REPORT.md`. |
 
 ---
 
