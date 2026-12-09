@@ -4,7 +4,6 @@ import {
   Bell,
   ChevronDown,
   Kanban,
-  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -33,6 +32,7 @@ const CommandSearchModal = lazy(() =>
 import { Avatar } from '@/components/ui/Avatar';
 import { RoleBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { SyncSpaceLogo } from '@/components/ui/SyncSpaceLogo';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
 import { apiFetch } from '@/lib/api';
@@ -126,12 +126,7 @@ export function AppShell() {
       <div className="space-y-4">
         <div className="flex items-center justify-between px-2 pt-1">
           <Link to="/workspaces" className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]">
-              <Layers className="h-4 w-4" />
-            </div>
-            {!sidebarCollapsed && (
-              <span className="text-sm font-semibold tracking-tight">SyncSpace</span>
-            )}
+            <SyncSpaceLogo size="sm" compact={sidebarCollapsed} />
           </Link>
           <button
             type="button"

@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Layers, Moon, Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { SyncSpaceLogo } from '@/components/ui/SyncSpaceLogo';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
 import { ApiError } from '@/lib/api';
@@ -60,12 +61,9 @@ export function RegisterPage() {
   return (
     <div className="flex min-h-screen flex-col justify-between bg-[hsl(var(--background))] p-6">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]">
-            <Layers className="h-4 w-4" />
-          </div>
-          <span className="font-semibold tracking-tight">SyncSpace</span>
-        </div>
+        <Link to="/" aria-label="SyncSpace home">
+          <SyncSpaceLogo />
+        </Link>
         <button
           type="button"
           onClick={toggleTheme}
