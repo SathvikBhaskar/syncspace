@@ -155,6 +155,7 @@ model Document {
   title       String
   yjsState    Bytes?    @map("yjs_state")
   plainText   String    @default("") @map("plain_text")
+  searchVector Unsupported("tsvector")? @map("search_vector")
   generation  Int       @default(1) @map("generation")
   isArchived  Boolean   @default(false) @map("is_archived")
   archivedAt  DateTime? @map("archived_at")
@@ -212,6 +213,7 @@ model Board {
   createdById String?   @map("created_by_id") @db.Uuid
   name        String
   description String?
+  searchVector Unsupported("tsvector")? @map("search_vector")
   isArchived  Boolean   @default(false) @map("is_archived")
   archivedAt  DateTime? @map("archived_at")
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -251,6 +253,7 @@ model Task {
   columnId    String       @map("column_id") @db.Uuid
   title       String
   description String?
+  searchVector Unsupported("tsvector")? @map("search_vector")
   priority    TaskPriority @default(MEDIUM)
   labels      String[]     @default([])
   position    Int
