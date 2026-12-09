@@ -173,9 +173,65 @@
 
 ---
 
-## Planned Future Benchmarks (Phase 4)
+### Observations & Limitations
 
-- `P4-01`: Collaboration stage profiling (queue wait vs live auth lookup vs Yjs apply vs PG transaction vs compaction)
-- `P4-04`: Sequential vs durable micro-batching comparison (2–50 editors + sustained workloads)
-- `P4-07`: PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` legacy vs generated `tsvector` + staged trigram search comparison
-- `P4-08` / `P4-09`: Route-based frontend JS payload before/after profiling
+- Local loopback measurements exclude WAN/TLS jitter.
+
+---
+
+## Phase 4 Optimization Benchmarks — `P4-01` & `P4-04` Collaboration Micro-Batching (2026-12-09)
+
+- **Environment:** `Windows_NT 10.0.26300 (x64)`, `AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`, PostgreSQL `16-alpine`, Redis `7-alpine`, compiled `NODE_ENV=production` backend.
+
+### `P4-01` Stage Profiling Breakdown (`50` Editors x `2` Rounds = `100` Updates, Warmed Pool)
+
+Script: `node scripts/profile-collab.mjs` (`COLLAB_PROFILE_METRICS=1`).
+
+| Stage / Counter | Sequential Mode (`p50` / `total`) | Batched Mode (`10 ms`, max `64`) | Change |
+| :--- | :--- | :--- | :--- |
+| PostgreSQL Transactions (`dbTxCount`) | `102` (`10.61 ms` mean prior; `7.48 ms` warmed p50, `833.47 ms` total) | `4` (`17.41 ms` p50, `99.70 ms` total) | **-96.1% txs / -88.0% DB write time** |
+| Auth Lookups (`authLookupMs`) | `204` (`11.66 ms` p50, `5,896.68 ms` total) | `4` (`3.57 ms` p50, `22.08 ms` total) | **-99.6% total auth time** |
+| Queue Wait (`queueWaitMs`) | `846.47 ms` p50 / `1,519.90 ms` p95 | `22.38 ms` p50 / `249.48 ms` p95 | **-97.4% p50 queue wait** |
+| Payload Validate + Yjs Apply + `plainText` | `0.026 ms` + `0.473 ms` + `0.028 ms` p50 | `0.016 ms` + `1.704 ms` + `0.110 ms` p50 | CPU negligible (`< 2 ms`) |
+| Server Handler Ack (`ackLatencyMs`) | `912.25 ms` p50 / `1,575.68 ms` p95 | `75.99 ms` p50 / `306.02 ms` p95 | **-91.7% server p50** |
+
+### `P4-04` Parameter Sweep (`50` Editors x `2` Rounds, Selected Configurations)
+
+Script: `node scripts/benchmark-phase4-collab.mjs` (`16` matrix runs across `2, 5, 10, 20 ms` x `8, 16, 32, 64`). Selected default: **`COLLAB_BATCH_WINDOW_MS=2`**, **`COLLAB_BATCH_MAX_SIZE=64`** (with `5 ms / 64` achieving nearly identical `111.96 ms` p50 and `4` DB txs).
+
+| Window (ms) | Max Size | Client Ack p50 / p95 (ms) | Server Ack p50 (ms) | DB Txs | Max Batch | Converged |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 2 | 8 | 163.57 / 279.65 | 131.24 | 16 | 8 | Yes |
+| 2 | 16 | 132.10 / 222.49 | 104.16 | 10 | 16 | Yes |
+| 2 | 32 | 117.41 / 202.89 | 106.95 | 7 | 32 | Yes |
+| **2** | **64** | **111.08 / 179.34** | **28.24** | **5** | **50** | **Yes** |
+| 5 | 64 | 111.96 / 175.09 | 28.09 | 4 | 50 | Yes |
+| 10 | 64 | 126.89 / 203.58 | 35.44 | 4 | 50 | Yes |
+| 20 | 64 | 168.40 / 227.39 | 64.23 | 4 | 50 | Yes |
+
+### `P4-04` Exact Phase 2 Workload Comparison (`sequential` vs `batched` `2 ms / 64`, 3 Repetitions Median)
+
+| Editors | Total Edits | Sequential p50 / p95 (ms) | Batched p50 / p95 (ms) | p50 Change | Throughput (Sequential -> Batched ups) | Converged / Reload |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2** | 10 | 10.88 / 18.36 | 29.46 / 31.21 | +18.58 ms *(overhead at 2 writers)* | 42.7 -> 41.7 | Yes / Yes (`0` lost) |
+| **5** | 25 | 22.57 / 38.09 | 32.02 / 35.53 | +9.45 ms p50 / -6.7% p95 | 105.0 -> 109.5 | Yes / Yes (`0` lost) |
+| **10** | 50 | 117.09 / 183.40 | **27.29 / 41.29** | **-76.7% (`4.29x`)** | 126.9 -> **208.4** | Yes / Yes (`0` lost) |
+| **25** | 50 | 195.21 / 336.56 | **80.94 / 100.93** | **-58.5% (`2.41x`)** | 122.2 -> **305.9** | Yes / Yes (`0` lost) |
+| **50** | 100 | 786.65 / 1,445.79 | **258.20 / 402.31** | **-67.2% (`3.05x`)** | 62.5 -> **209.6 (`3.35x`)** | Yes / Yes (`0` lost) |
+
+- **Server & Resource Totals (across all 5 tiers in a full run, `239` edits):** DB transactions `239 -> 23` (**-90.4%**); server `ackLatencyMs` `364.13 ms -> 33.63 ms` p50 (**-90.8%**), `1,330.68 ms -> 94.67 ms` p95 (**-92.9%**); backend RSS `244.33 MB -> 216.65 MB`.
+- **Target Caveat:** While server-side ack (`28.24–33.63 ms` p50) clears `< 100 ms`, single-host 50-client loopback `p50` across 3 repetitions measured `258.20 ms` (single run `111.08 ms`, original pre-sweep `5 ms / 64` `98.66 ms`) due to 50 concurrent client `Y.Doc`s + Socket.IO listeners sharing one Node process loop.
+
+### `P4-04` Sustained Workloads (`10` Editors x `4 s` Continuous Editing)
+
+| Rate / Editor (`Total Edits`) | Sequential p50 / p95 (ms) | Batched (`2 ms / 64`) p50 / p95 (ms) | Sustained Throughput | p50 Improvement |
+| :--- | :---: | :---: | :---: | :---: |
+| `2/s` (`80` edits) | 90.62 / 155.70 | **35.21 / 43.62** | `20.0 -> 20.0` ups | **-61.1%** |
+| `5/s` (`200` edits) | 73.95 / 130.33 | **36.59 / 46.34** | `49.9 -> 50.0` ups | **-50.5%** |
+| `10/s` (`400` edits) | 642.22 / 1,556.21 | **38.59 / 45.88** | `70.2 -> 100.0` ups | **-94.0% (`16.6x`)** |
+
+- **Totals across sustained suite (`684` updates):** DB transactions `684 -> 71` (**-89.6%**), CPU `9.25 s -> 6.25 s`, RSS `269.11 MB -> 243.79 MB`, `100%` CRDT convergence with `0` errors/unacked updates.
+
+---
+
+## Planned Future Benchmarks (Phase 4 Remaining)

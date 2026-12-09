@@ -117,8 +117,8 @@ export class DocumentRoomManager implements OnModuleDestroy {
   ) {
     this.batchConfig = {
       mode: parsePersistMode(process.env.COLLAB_PERSIST_MODE),
-      batchWindowMs: parseBoundedInt(process.env.COLLAB_BATCH_WINDOW_MS, 5, 0, 100),
-      maxBatchSize: parseBoundedInt(process.env.COLLAB_BATCH_MAX_SIZE, 32, 1, 128),
+      batchWindowMs: parseBoundedInt(process.env.COLLAB_BATCH_WINDOW_MS, 2, 0, 100),
+      maxBatchSize: parseBoundedInt(process.env.COLLAB_BATCH_MAX_SIZE, 64, 1, 128),
     };
   }
 
