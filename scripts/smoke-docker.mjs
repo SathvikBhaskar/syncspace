@@ -54,6 +54,7 @@ function loadBackendEnvForTest() {
     PORT: '3001',
     CORS_ORIGIN: 'http://localhost:8080',
     COOKIE_SECURE: 'false',
+    SWAGGER_ENABLED: 'false',
     REDIS_DB: '1',
     THROTTLE_LIMIT: '300',
   };
@@ -96,6 +97,10 @@ async function verifyEndpoints() {
   assert.equal(healthJson?.status, 'ok');
   assert.equal(healthJson?.services?.database, 'up');
   assert.equal(healthJson?.services?.redis, 'up');
+
+  // 2b. Swagger docs must stay disabled in production defaults unless SWAGGER_ENABLED=true
+  const docsRes = await fetch(`${BASE_URL}/api/docs`);
+  assert.equal(docsRes.status, 404, `Expected /api/docs 404 when Swagger disabled, got ${docsRes.status}`);
 
   // 3. Register + HttpOnly cookie refresh through /api/v1/auth
   const suffix = Date.now().toString(36);

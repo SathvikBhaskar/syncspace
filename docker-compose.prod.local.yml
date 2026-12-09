@@ -1,0 +1,6 @@
+# Localhost-only HTTP smoke-test override for docker-compose.prod.yml.
+# Usage: docker compose -f docker-compose.prod.yml -f docker-compose.prod.local.yml up -d --build
+services:
+  backend:
+    environment:
+      COOKIE_SECURE: "false"

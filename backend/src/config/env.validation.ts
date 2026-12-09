@@ -32,6 +32,10 @@ export class EnvironmentVariables {
   @IsString()
   COOKIE_SECURE?: string;
 
+  @IsOptional()
+  @IsString()
+  SWAGGER_ENABLED?: string;
+
   @IsInt()
   @Min(1)
   @Max(65535)

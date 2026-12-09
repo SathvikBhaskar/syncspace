@@ -31,15 +31,22 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('SyncSpace API')
-    .setDescription('Real-time collaborative workspace REST API')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
+  const nodeEnv = configService.get<string>('NODE_ENV', 'development');
+  const swaggerFlag = configService.get<string>('SWAGGER_ENABLED');
+  const swaggerEnabled =
+    swaggerFlag !== undefined ? swaggerFlag === 'true' : nodeEnv !== 'production';
 
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  if (swaggerEnabled) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('SyncSpace API')
+      .setDescription('Real-time collaborative workspace REST API')
+      .setVersion('0.1.0')
+      .addBearerAuth()
+      .build();
+
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   app.enableShutdownHooks();
 
