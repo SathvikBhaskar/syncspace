@@ -1,36 +1,27 @@
 # SyncSpace — Project Status (Handover)
 
 - **Last Updated:** 2026-12-09
-- **Current Development Phase:** Phase 4 — Complete (`CONDITIONAL PASS`; Awaiting user authorization for Phase 5 `P5-01`)
-- **Last Completed Task:** `P4-01` through `P4-16` + Phase 4 Verification Gate (`PHASE_4_ACCEPTANCE_REPORT.md`)
+- **Current Development Phase:** **Phase 5 Complete (`1.0.0-rc1` — `CONDITIONAL PASS`)**
+- **Last Completed Task:** `P5-01` through `P5-14` (`PHASE_5_ACCEPTANCE_REPORT.md` & `FINAL_REPORT.md`)
 - **Last Verified Functionality:**
-  - All Phase 1–3 core capabilities preserved across `80+` regression tests with zero regressions.
-  - Phase 4 bounded CRDT micro-batching (`COLLAB_PERSIST_MODE=batched|sequential`, `2 ms / 64`), isolated `previewDoc` validation, single-SQL `getBatchCommitAuthState`, `SELECT ... FOR UPDATE` locks, debounced compaction (`200 ms`), `onModuleDestroy` batch flush, `user.sessions_revoked` (`logoutAll`), and `document.archive_changed` revocation (`ADR-016`).
-  - Phase 4 schema migration `20261209000000_phase4_search_optimization` (`STORED` generated weighted `search_vector` + GIN indexes) and staged InitPlan FTS + conditional `pg_trgm` fallback + deferred `ts_headline` (`ADR-017`).
-  - Phase 4 frontend route code splitting (`React.lazy`, `ChunkErrorBoundary`, lazy `CommandSearchModal`, Vite 8 `codeSplitting.groups`, `ADR-018`) and WCAG accessibility polish (`useFocusTrap.ts` `data-autofocus` fix `ISS-009`, `aria-live="polite"`, `prefers-reduced-motion`).
-  - Multi-stage non-root `backend/Dockerfile`, `frontend/Dockerfile` (`nginx-unprivileged`), `frontend/nginx.conf`, isolated `docker-compose.prod.yml` (`config --quiet` exit `0`), `smoke-docker.mjs --local-nginx` (`status: PASS`), expanded `.github/workflows/ci.yml`, `ADR-019`, and `PERFORMANCE_REPORT.md`.
-- **Latest Relevant Commit:** Pending final Phase 4 docs & acceptance report commit (prior commits through `3009531`).
-- **Current Blockers (External Environment Only):**
-  - Local Windows Docker Engine proxy (`http.docker.internal:3128`) blocks pulls of uncached `node:22-alpine` and `nginxinc/nginx-unprivileged:1.27-alpine` with `x509: certificate signed by unknown authority` on `auth.docker.io` (`ISS-010` / `TD-009`); Compose config and Nginx runtime proxy + production backend bundle verified locally instead.
-  - Remote GitHub Actions execution remains pending authorized repository publication (`P5-01`).
-- **Known Issues & Technical Debt:**
-  - `ISS-001` through `ISS-009` `RESOLVED`; `ISS-010` (`TD-009`) `OPEN` (local proxy CA).
-  - Open upstream/architectural items tracked honestly in `TECHNICAL_DEBT.md`: `TD-001` (Redis port `6380`), `TD-002` (`prisma` -> `effect` CLI-only high advisory), `TD-004` & `TD-005` (single-instance Node collaboration/throttler boundary `P4-16`), `TD-006` (`socket.io-client` -> `ws` browser-unexposed advisory), `TD-009` (`auth.docker.io` local CA). `TD-007` and `TD-008` are `RESOLVED`.
+  - All Phases 1–4 verified features plus Phase 5 lightweight landing page (`102.49 KiB` gzip), refined SVG branding/favicon, zero-overflow mobile/tablet/desktop `AppShell` layout (`60/60` checks `0px`), `TaskDetailDrawer` Escape support, idempotent `scripts/seed-demo.mjs` (`Product Engineering Team`), genuine `docs/assets/*.png` captures, `architecture.svg`, and `23.6 s` `demo-walkthrough.webm`.
+- **Latest Relevant Commit:** Pending final Phase 5 release commit (preceded by `d4468fa`).
+- **Open Owner-Approval / External Environment Conditions:**
+  1. `ISS-010` / `TD-009`: External Docker Hub base-image pulls fail `x509` on local Windows Docker Desktop proxy (`http.docker.internal:3128`), leaving `docker compose -f docker-compose.prod.yml up --build` pending clean Linux CI runner execution (`docker compose config` & `smoke-docker.mjs --local-nginx` passed).
+  2. Remote GitHub repository push and remote `.github/workflows/ci.yml` execution await explicit owner approval.
+  3. Final `LICENSE` file creation awaits owner selection (**MIT License recommended**).
+- **Latest Test & Gate Results (Post-Final-Edit — 2026-12-09):**
+  - Backend lint & build: **PASS** (`0` warnings, `0` errors across `105` files, `3.0 s`; `nest build` OK)
+  - Backend unit (`npm test`): **14 suites, 54/54 PASS** (`4.872 s`)
+  - Backend live integration (`npm run test:integration`): **9 suites, 32/32 PASS** (`35.005 s`)
+  - Backend e2e (`npm run test:e2e`): **1 suite, 1/1 PASS** (`3.352 s`)
+  - Frontend lint & build: **PASS** (`0` warnings, `0` errors across `57` files, `196 ms`; `vite build` `1.24 s`)
+  - Clean-room fresh `git clone` build/unit: **`CLEAN_ROOM_RESULT=PASS`**
+  - Nginx reverse-proxy smoke (`node scripts/smoke-docker.mjs --local-nginx`): **`status: PASS`**
+  - Full Playwright E2E (`node scripts/run-e2e.mjs`): **Run 1: 11/11 PASS (`1.2 m`)**; **Run 2: 11/11 PASS (`57.5 s`)**
+  - **Total Automated Tests:** **98 / 98 PASSED** (`0` skipped).
 - **Application Startup Commands:**
-  - Infra: `docker compose up -d postgres redis`
-  - Backend: `cd backend && npm run start:dev` (`http://localhost:3001/api/v1`, WebSocket `/collaboration`)
-  - Frontend: `cd frontend && npm run dev` (`http://localhost:5173`)
-  - Prod Nginx proxy check: `node scripts/smoke-docker.mjs --local-nginx`
-- **Latest Test Results (Post-Final-Edit Gate — 2026-12-09):**
-  - Backend lint & build: **PASS** (`0` warnings, `0` errors across `105` files, `745 ms`; `nest build` OK)
-  - Backend unit (`npm test`): **14 suites, 54/54 PASS** (`5.161 s`)
-  - Backend live integration (`npm run test:integration`): **9 suites, 32/32 PASS** (`27.601 s`)
-  - Backend e2e (`npm run test:e2e`): **1 suite, 1/1 PASS** (`2.851 s`)
-  - Frontend lint & build: **PASS** (`0` warnings, `0` errors across `54` files, `239 ms`; `vite build` `1.10 s`)
-  - Full-stack Playwright E2E (`node scripts/run-e2e.mjs`): **Run 1: 10/10 PASS (`54.6 s`)**; **Run 2: 10/10 PASS (`51.6 s`)**
-- **Important File Locations:**
-  - Phase 4 Acceptance Report: `PHASE_4_ACCEPTANCE_REPORT.md`
-  - Phase 4 Performance Report: `PERFORMANCE_REPORT.md` (`BENCHMARKS.md`)
-  - Roadmap: `ROADMAP.md` | Architecture: `ARCHITECTURE.md` | Security: `SECURITY.md` | Test Report: `TEST_REPORT.md`
-  - Architecture Decisions: `DECISIONS/ADR-001` through `ADR-019`
-- **Next Exact Task:** Present `PHASE_4_ACCEPTANCE_REPORT.md` and `PERFORMANCE_REPORT.md`; await explicit project owner authorization before starting **Phase 5 (`P5-01` — Portfolio polish, GitHub push, remote CI run, and `FINAL_REPORT.md`)**.
+  - `docker compose up -d postgres redis`
+  - `node scripts/seed-demo.mjs` *(optional demo workspace)*
+  - `cd backend && npm run start:dev` (`:3001`) · `cd frontend && npm run dev` (`:5173`)
+- **Next Exact Action:** Owner review of `FINAL_REPORT.md` & `PHASE_5_ACCEPTANCE_REPORT.md`; authorize license (`MIT`) and optional GitHub repository push/CI run.

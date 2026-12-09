@@ -21,7 +21,7 @@ Multi-tenant real-time collaborative workspace combining simultaneous CRDT docum
 
 **SyncSpace — Real-Time Collaborative Workspace** | *TypeScript, React, NestJS, PostgreSQL, Redis, Socket.IO, Yjs, Docker*
 - Built a multi-tenant collaborative platform featuring simultaneous Yjs CRDT rich-text editing, live awareness cursors, Redis TTL presence, transactional Kanban boards with row-level locking, threaded `@mentions`, and Argon2id + rotating `HttpOnly` refresh-token RBAC.
-- Engineered bounded micro-batched group commits (`-90.4%` DB transactions; `-94.0%` sustained `10`-editor median ack latency), generated weighted `tsvector` GIN + staged PostgreSQL search (`-73.4%` latency at `1,500` items), and route-based code splitting (`-68.7%` `/login` JS gzip), verified by `97+` automated tests.
+- Engineered bounded micro-batched group commits (`-90.4%` DB transactions; `-94.0%` sustained `10`-editor median ack latency), generated weighted `tsvector` GIN + staged PostgreSQL search (`-73.4%` latency at `1,500` items), and route-based code splitting (`-68.7%` `/login` JS gzip), verified by `98` automated tests (`54` unit, `32` live integration, `1` health E2E, `11` Playwright E2E).
 
 ## 3. Three-Bullet Detailed Resume Version
 

@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file using [Semantic Versioning](https://semver.org/).
 
+## [1.0.0-rc1] — 2026-12-09 (Phase 5 Final Release Candidate)
+
+### Added
+- Original geometric SVG wordmark (`frontend/src/components/ui/SyncSpaceLogo.tsx`) & updated `frontend/public/favicon.svg` + OpenGraph/SEO metadata in `frontend/index.html`.
+- Lightweight lazy-loaded public landing page (`frontend/src/pages/LandingPage.tsx` at `/`, `102.49 KiB` gzip initial transfer with zero Tiptap/Yjs/dnd-kit/socket.io imports), responsive & landing Playwright E2E spec (`frontend/e2e/phase5-landing-responsive.spec.ts`), and `/` payload instrumentation in `scripts/profile-frontend.mjs`.
+- Idempotent demonstration workspace seed script (`scripts/seed-demo.mjs` creating `Product Engineering Team`, 5 formatted Yjs docs, version snapshots, Kanban board, `@mention` comments, and 4 demo role accounts).
+- Authentic browser screenshots (`docs/assets/*.png`), architecture SVG (`docs/assets/architecture.svg`), automated screenshot/overflow audit script (`scripts/capture-screenshots.mjs`), and reproducible `23.6 s` walkthrough recording (`docs/assets/demo-walkthrough.webm` via `scripts/record-demo.mjs`).
+- Release & portfolio documentation suite: `FINAL_CODE_REVIEW.md`, `UI_REVIEW.md`, `RESUME_CONTENT.md`, `PORTFOLIO_CONTENT.md`, `CODEBASE_TOUR.md`, `LEARNING_PLAN.md`, `INTERVIEW_PREPARATION.md` (3-level Q&A), `PHASE_5_ACCEPTANCE_REPORT.md`, and `FINAL_REPORT.md`, plus recruiter-focused `README.md` and `P5-10` zero-cost deployment analysis in `DEPLOYMENT.md`.
+
+### Fixed
+- Fixed `AppShell` top header horizontal overflow across `360px` mobile, `390px` mobile, and `768px` tablet viewports (`125px`/`95px`/`76px -> 0px` across all `60` route/width checks) and preserved clean `Recent Documents` date visibility on narrow viewports (`WorkspaceOverviewPage.tsx`).
+- Added `Escape`-to-close keyboard dismissal in `TaskDetailDrawer.tsx`.
+
 ## [0.4.0-phase4] — 2026-12-09
 
 ### Added
