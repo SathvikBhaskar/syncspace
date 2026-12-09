@@ -121,6 +121,18 @@ node scripts/smoke-docker.mjs --local-nginx
 
 > **Note (`COOKIE_SECURE`):** In TLS-terminated production deployments (`HTTPS`), keep `COOKIE_SECURE=true` (or omit when `NODE_ENV=production`). `docker-compose.prod.yml` and `--local-nginx` default `COOKIE_SECURE=false` strictly for unencrypted `http://localhost:8080` smoke verification.
 
+## Zero-Cost Deployment Evaluation (`P5-10`)
+
+Evaluated strict `₹0` hosted deployment options against SyncSpace's concrete architectural requirements (always-on Node.js WebSocket server, single authoritative backend instance, persistent PostgreSQL 16 + custom `pg_trgm`/`tsvector` extensions, persistent Redis 7, TLS, and non-sleeping WebSockets):
+
+| Component Requirement | Typical Zero-Cost PaaS Constraint | Assessment for SyncSpace |
+| :--- | :--- | :--- |
+| Long-lived Socket.IO `/collaboration` | Free serverless functions (Vercel/Netlify Functions, Cloudflare Workers) lack stateful single-node Socket.IO room loops; free hobby container tiers often sleep on idle (dropping active WebSocket editors + in-memory Yjs state) | **Incompatible with serverless / auto-sleep tiers** |
+| Persistent PostgreSQL 16 + Redis 7 | Free managed Postgres/Redis plans enforce low connection limits, tight RAM (`256 MB` / `30 MB`), ephemeral storage/auto-deletion after `30–90` days, or require credit-card verification | **Unreliable for durable multi-user demos without card/paid tier** |
+| Budget (`₹0`), No Card, No Tunneling | Explicitly excludes paid trials, domains, credit cards, or exposing a local developer machine directly via public tunnels | **Reproducible local Docker + CI verification is the honest `₹0` target** |
+
+**Conclusion (`P5-10`):** Splitting SyncSpace across incompatible sleeping free tiers solely to put up an unstable URL degrades WebSocket collaboration and database durability. SyncSpace is delivered as a **verified local Docker / Node reproducible installation**, **`scripts/seed-demo.mjs`** demonstration dataset, genuine browser walkthrough recording ([`docs/assets/demo-walkthrough.webm`](docs/assets/demo-walkthrough.webm)), and GitHub Actions CI suite ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
 ## CI/CD
 
 - GitHub Actions workflow in `.github/workflows/ci.yml` defines four jobs: `backend` (lint, build, Prisma 7 generate/migrate, unit, integration, e2e, `npm audit --omit=dev`), `frontend` (lint, typecheck/build, audit), `playwright-e2e` (full 10-test `node scripts/run-e2e.mjs` with PostgreSQL + Redis service containers), and `docker-build` (`docker compose -f docker-compose.prod.yml config --quiet` + multi-stage `docker build` checks).
