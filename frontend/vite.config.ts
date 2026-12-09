@@ -13,4 +13,34 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router-dom)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'tiptap-yjs',
+              test: /[\\/]node_modules[\\/](@tiptap|prosemirror|yjs|y-protocols|lib0)[\\/]/,
+              priority: 25,
+            },
+            {
+              name: 'dnd-kit',
+              test: /[\\/]node_modules[\\/]@dnd-kit[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'socket-io',
+              test: /[\\/]node_modules[\\/](socket\.io-client|engine\.io-client)[\\/]/,
+              priority: 15,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

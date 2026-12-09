@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -20,10 +20,16 @@ import {
   Users,
 } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { ChunkErrorBoundary, PageLoader } from '@/components/ChunkErrorBoundary';
 import { CreateWorkspaceModal } from '@/components/CreateWorkspaceModal';
 import { DocumentTree } from '@/components/DocumentTree';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
-import { CommandSearchModal } from '@/components/search/CommandSearchModal';
+
+const CommandSearchModal = lazy(() =>
+  import('@/components/search/CommandSearchModal').then((m) => ({
+    default: m.CommandSearchModal,
+  })),
+);
 import { Avatar } from '@/components/ui/Avatar';
 import { RoleBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -421,18 +427,22 @@ export function AppShell() {
         </header>
 
         <main className="flex-1 overflow-y-auto">
-          <Outlet
-            context={
-              {
-                workspaces,
-                activeWorkspace,
-                loadingWorkspaces,
-                reloadWorkspaces,
-                openCreateModal: () => setCreateModalOpen(true),
-                socketClient,
-              } satisfies WorkspaceOutletContext
-            }
-          />
+          <ChunkErrorBoundary>
+            <Suspense fallback={<PageLoader label="Loading page…" />}>
+              <Outlet
+                context={
+                  {
+                    workspaces,
+                    activeWorkspace,
+                    loadingWorkspaces,
+                    reloadWorkspaces,
+                    openCreateModal: () => setCreateModalOpen(true),
+                    socketClient,
+                  } satisfies WorkspaceOutletContext
+                }
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         </main>
       </div>
 
@@ -442,11 +452,15 @@ export function AppShell() {
         onCreated={handleCreated}
       />
 
-      <CommandSearchModal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        workspaceId={activeWorkspace?.id}
-      />
+      {searchOpen ? (
+        <Suspense fallback={null}>
+          <CommandSearchModal
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            workspaceId={activeWorkspace?.id}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

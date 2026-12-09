@@ -275,4 +275,22 @@ Script: `node scripts/benchmark-phase4-collab.mjs` (`16` matrix runs across `2, 
 
 ---
 
+---
+
+## Phase 4 Frontend Route Bundle Profiling (`P4-08` & `P4-09`, 2026-12-09)
+
+- **Methodology:** `node scripts/profile-frontend.mjs` (Playwright Chromium against compiled `vite preview --port 4173` + compiled NestJS `:3001`), mapping network-loaded `/assets/*.js` & `.css` files to exact on-disk byte & gzip sizes plus Navigation Timing & LCP metrics.
+
+| Route | Pre-Split JS Raw / Gzip | Post-Split JS Raw / Gzip | JS Gzip Reduction | Pre-Split -> Post-Split Requests | Route Timing (`domContentLoaded` / `LCP`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`/login`** *(cold unauth)* | `1,059.42 KiB / 318.98 KiB` | **`308.45 KiB / 99.23 KiB`** | **-68.9% (`3.21x`)** | `1 -> 8` | `143 -> 53.8 ms` / `188 -> 112 ms` |
+| **`/workspaces/:id`** *(dashboard)* | `1,059.42 KiB / 318.98 KiB` | **`391.98 KiB / 125.30 KiB`** | **-60.7% (`2.55x`)** | `1 -> 27` | `79.7 -> 28.1 ms` |
+| **`/boards/:id`** *(Kanban)* | `1,059.42 KiB / 318.98 KiB` | **`462.23 KiB / 148.49 KiB`** | **-53.4%** | `1 -> 30` | `80.0 -> 32.8 ms` |
+| **`/documents/:id`** *(Tiptap + Yjs)* | `1,059.42 KiB / 318.98 KiB` | **`944.84 KiB / 298.25 KiB`** | **-6.5%** *(no `@dnd-kit`)* | `1 -> 28` | `101.6 -> 27.5 ms` |
+
+- **Verified Chunk Isolation:** `tiptap-yjs` (`520.92 KiB` raw / `162.94 KiB` gzip) loads solely on document editor routes; `dnd-kit` (`46.75 kB` / `15.36 kB` gzip Vite reported) loads solely on Kanban board routes; `socket-io` (`41.13 kB` / `12.85 kB` gzip) loads only inside authenticated workspace views; `CommandSearchModal` lazy-loads only when `Ctrl/Cmd+K` / Search opens.
+- **Note on Total Build Size & Vite Reporter Units:** Total aggregate output across all 45 split JS chunks (`1,076.63 KiB` / `342.80 KiB` gzip disk `1024`-base; Vite `1000`-base largest chunk `tiptap-yjs` = `533.42 kB` / `168.74 kB` gzip) slightly increases total cross-route bytes due to manifest/split wrappers while cutting initial `/login` JS transfer by **68.9%** (`< 150 kB` target) and dashboard initial JS transfer by **60.7%** (`< 200 kB` target).
+
+---
+
 ## Planned Future Benchmarks (Phase 4 Remaining)
