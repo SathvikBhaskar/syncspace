@@ -131,3 +131,25 @@ Chronological engineering log recording implementation activities, decisions, co
   - Final full post-edit verification gate (`lint`, `build`, Jest unit, live integration, backend E2E, Playwright multi-browser E2E) recorded in `TEST_REPORT.md` and `PHASE_3_ACCEPTANCE_REPORT.md`.
 - **Remaining Concerns:** Search `OR` query plan scaling >1,000 items (`TD-008`), frontend bundle code-splitting (`TD-007`), and Phase 4 collaboration queue micro-batching remain open Phase 4 targets.
 - **Next Action:** Present `PHASE_3_ACCEPTANCE_REPORT.md` and await explicit project owner authorization before beginning Phase 4.
+
+---
+
+## 2026-12-09 — Session 5: Phase 4 Performance Optimization, Reliability, Security Audit, A11y & Container Verification
+
+- **Date and Time:** 2026-12-09 12:50 IST
+- **Task ID:** `P4-01` through `P4-16`
+- **Objective:** Profile and optimize SyncSpace's collaboration persistence, PostgreSQL search, and frontend initial payloads; add concurrency/fault-recovery/accessibility verification; re-run dependency/secrets security audit; add multi-stage non-root Docker + Nginx reverse-proxy configuration; expand CI; and produce ADRs (`ADR-016`–`ADR-019`), `PERFORMANCE_REPORT.md`, and `PHASE_4_ACCEPTANCE_REPORT.md`.
+- **Files Created or Modified:**
+  - Collaboration Profiling & Group Commits: `backend/src/collaboration/{collaboration-profiler.ts,document-room.manager.ts,document-persistence.service.ts,collaboration-auth.service.ts,collaboration-events.service.ts,collaboration.gateway.ts,document-room.manager.spec.ts}`, `backend/src/auth/auth.service.ts`, `backend/src/users/users.service.ts`, `backend/src/documents/documents.service.ts`, `backend/test/phase4-collaboration-races.integration.spec.ts`, `scripts/{profile-collab.mjs,benchmark-phase4-collab.mjs}`
+  - Search Schema & Staged Query Optimization: `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261209000000_phase4_search_optimization/migration.sql`, `backend/src/search/{search.service.ts,search.service.spec.ts}`, `backend/test/phase4-search-correctness.integration.spec.ts`, `scripts/{profile-search.mjs,benchmark-phase4-search.mjs}`
+  - Frontend Code Splitting, A11y & Reliability: `frontend/vite.config.ts`, `frontend/src/{App.tsx,index.css}`, `frontend/src/hooks/useFocusTrap.ts`, `frontend/src/components/{AppShell.tsx,ChunkErrorBoundary.tsx,CreateWorkspaceModal.tsx,DocumentTree.tsx,search/CommandSearchModal.tsx,ui/Modal.tsx,ui/ConfirmDialog.tsx}`, `frontend/src/pages/DocumentEditorPage.tsx`, `frontend/e2e/phase4-reliability-a11y.spec.ts`, `backend/test/phase4-reliability.integration.spec.ts`, `scripts/profile-frontend.mjs`
+  - Docker & Nginx Proxy & CI: `backend/{Dockerfile,.dockerignore,src/auth/auth.controller.ts,src/config/env.validation.ts}`, `frontend/{Dockerfile,.dockerignore,nginx.conf,src/lib/workspace-socket.ts,src/lib/yjs-socket-provider.ts}`, `docker-compose.prod.yml`, `scripts/smoke-docker.mjs`, `.github/workflows/ci.yml`
+  - Documentation & ADRs: `DECISIONS/ADR-016`..`ADR-019`, `PERFORMANCE_REPORT.md`, `PHASE_4_ACCEPTANCE_REPORT.md`, plus updates across `ROADMAP.md`, `ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `SECURITY.md`, `TECHNICAL_DEBT.md`, `FAILURE_LOG.md`, `LEARNING_LOG.md`, `INTERVIEW_PREPARATION.md`, `BENCHMARKS.md`, `TEST_REPORT.md`, `CHANGELOG.md`, `DEPLOYMENT.md`, `FEATURE_MATRIX.md`, `PROJECT_STATUS.md`, `README.md`
+- **Implementation Details & Bugs Fixed:**
+  - `ISS-009`: Fixed HTML `autoFocus` inside modals stealing focus before `useFocusTrap` captured the trigger element (`data-autofocus` replacement), verified via `expect(openCreateBtn).toBeFocused()` in `phase4-reliability-a11y.spec.ts`.
+  - `ISS-010`: Documented local Docker Desktop `auth.docker.io` x509 proxy pull blocker cleanly without bypassing TLS; verified `docker compose -f docker-compose.prod.yml config --quiet` and end-to-end production reverse proxy via `node scripts/smoke-docker.mjs --local-nginx` on `:8080`.
+- **Commands Executed & Actual Results:**
+  - Benchmarks (`BENCHMARKS.md` / `PERFORMANCE_REPORT.md`): server collab ack p50 `-90.8%` (`364.13 -> 33.63 ms`), DB txs `-90.4%`, sustained `10x10/s` p50 `-94.0%` (`642.22 -> 38.59 ms`), Phase 3 1,500-item search `-73.4%` (`155.17 -> 41.20 ms`), `/login` JS gzip `-68.9%` (`318.98 -> 99.23 KiB`), dashboard JS gzip `-60.7%` (`125.30 KiB`).
+  - Final full post-edit verification gate & consecutive Playwright runs recorded in `TEST_REPORT.md` and `PHASE_4_ACCEPTANCE_REPORT.md`.
+- **Remaining Concerns:** Upstream `TD-002` / `TD-006` advisories (`0` critical), single-instance `Y.Doc` boundary (`TD-005` / `P4-16`), and local Docker Hub registry pull CA error (`TD-009`) plus remote CI run pending Phase 5 publication.
+- **Next Action:** Present `PHASE_4_ACCEPTANCE_REPORT.md` and await explicit owner authorization before Phase 5 (`P5-01`).

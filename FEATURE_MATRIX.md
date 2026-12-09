@@ -16,7 +16,8 @@ A feature is marked complete (`VERIFIED`) only when frontend, backend, database,
 | F-10 | Document version history & restoration | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-11 | Document/task comments & `@mentions` | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
 | F-12 | Real-time & persisted notifications | Essential | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
-| F-13 | Global workspace search (PG FTS + trigram + `Ctrl/Cmd+K`) | Secondary | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
-| F-14 | Dark & light themes | Secondary | VERIFIED | N/A | N/A | N/A | VERIFIED (build/UI) | VERIFIED | VERIFIED |
+| F-13 | Global workspace search (PG `search_vector` GIN FTS + staged trigram fallback + `Ctrl/Cmd+K`) | Secondary | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
+| F-14 | Dark & light themes + WCAG modal focus trap / reduced-motion polish | Secondary | VERIFIED | N/A | N/A | N/A | VERIFIED (E2E/build) | VERIFIED | VERIFIED |
 | F-15 | Workspace activity logs / dashboard overview | Secondary | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED |
-| F-16 | File attachments | Secondary | DEFERRED | DEFERRED | DEFERRED | N/A | N/A | DEFERRED | DEFERRED (post-Phase 3) |
+| F-16 | File attachments | Secondary | DEFERRED | DEFERRED | DEFERRED | N/A | N/A | DEFERRED | DEFERRED (post-Phase 4) |
+| P4-OPT | Phase 4 perf hardening (collab group commits, route code-splitting, Nginx prod proxy & audit) | Phase 4 | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED | VERIFIED (`TD-009` local hub pull exception) |

@@ -112,4 +112,50 @@ Student-friendly explanations of core engineering concepts implemented in SyncSp
 
 ---
 
-_Final Phase 4 polish, query optimization, and CI/Docker topics will be added in Phase 4._
+## Phase 4 — Performance Optimization, Reliability & Containerization Concepts
+
+## 25. Group Commits
+- **What it is:** Combining multiple independent logical write operations (here, `document_updates` rows from one or more editors within a document room) into a single database `BEGIN ... COMMIT` transaction.
+- **Why it exists & SyncSpace usage:** Every PostgreSQL commit forces transaction-log (`WAL`) durability overhead. In Phase 2, `102` updates across `50` editors triggered `102` individual transactions (`833.47 ms` total DB write time). `DocumentPersistenceService.appendUpdatesBatch` (`createManyAndReturn`) groups up to `64` queued updates per commit, cutting `5`-tier DB transactions by `90.4%` (`239 -> 23`) while retaining strict durability before `document:update-ack` (`ADR-016`).
+- **Common mistake:** Emitting `ack` or broadcasting updates *before* the group commit completes, which silently loses edits if the transaction fails or restarts mid-batch.
+
+## 26. Micro-Batching
+- **What it is:** Collecting incoming work over a very short bounded window (`COLLAB_BATCH_WINDOW_MS=2` ms) or up to a batch-size threshold (`COLLAB_BATCH_MAX_SIZE=64`) before flushing as one unit.
+- **Trade-offs:** Adds a tiny fixed timer delay when only 1–2 writers edit slowly (`10.88 -> 29.46 ms` p50 at 2 editors), in exchange for `4.29x–16.6x` lower latency and higher throughput under `10–50`-editor bursts (`backend/src/collaboration/document-room.manager.ts`).
+
+## 27. Queueing Latency
+- **What it is:** The time a request or update spends waiting in memory behind earlier work before its actual CPU or I/O execution starts (Little's Law / M/M/1 queueing explosion as arrival rate nears service rate).
+- **SyncSpace finding (`P4-01`):** Instrumentation proved CPU work (`0.473 ms` Yjs apply, `0.028 ms` plain-text extract) was `< 1%` of `50`-editor p50 (`912.25 ms`); **`846.47 ms` p50 was pure queue wait** behind serialized transactions. Shrinking DB trips collapsed server ack p50 by `90.8%`.
+
+## 28. Backpressure
+- **What it is:** Bounding queue growth (`pendingBatch` / queue cap `200` in `DocumentRoomManager`) and rejecting excess inputs explicitly (`QUEUE_OVERLOADED` / rate limits) rather than letting unbounded queues exhaust heap memory (OOM crash).
+- **Important detail:** Must pair with isolated `previewDoc` validation so one malformed frame rejects cleanly without aborting healthy sibling updates in the queue.
+
+## 29. Durability
+- **What it is:** The guarantee that once the system acknowledges an operation as saved (`document:update-ack { persisted: true }`), a process crash or server restart will not lose that state.
+- **How SyncSpace enforces it:** Updates only advance `room.doc`, emit `document:update-ack`, and broadcast `document:update` *after* PostgreSQL commits `document_updates` and updated `documents.plain_text`. Database failures leave `room.doc` untouched and evict the room cleanly (`phase4-reliability.integration.spec.ts`).
+
+## 30. Database Transaction Overhead
+- **What it is:** Beyond raw row serialization, each Prisma transaction incurs connection pool checkout, `BEGIN` / `COMMIT` round-trips, lock acquisition, and `WAL` flush. Pair with query counts inside services (`CollaborationAuthService.getBatchCommitAuthState` replaced `204` per-update membership queries across `5,896.68 ms` with `4` single-SQL JOIN queries totaling `22.08 ms`).
+
+## 31. PostgreSQL Query Planning (`EXPLAIN ANALYZE` & InitPlan)
+- **What it is:** PostgreSQL's planner chooses `Seq Scan`, `Index Scan`, or `Bitmap Heap Scan` based on table statistics, filter predicates, and selectivity.
+- **SyncSpace lesson (`P4-05`–`P4-07`):** Putting `plainto_tsquery`, `ILIKE`, and `similarity()` inside an `OR` forced `Seq Scan` (`157.84 ms` at 5k rows). Moreover, `CROSS JOIN fts_query` can prevent index plans, whereas scalar subquery `search_vector @@ (SELECT tsq FROM fts_query)` lets Postgres evaluate the constant query once as an **`InitPlan`** (`EXPLAIN (ANALYZE, BUFFERS)`). Note also: on small single-tenant cached tables (~660 pages), Postgres intentionally prefers scanning cached heap pages over GIN bitmaps unless multi-tenant selectivity narrows row percentages.
+
+## 32. GIN Indexes
+- **What it is:** Generalized Inverted Indexes mapping tokenized lexemes (`tsvector`) or trigrams (`gin_trgm_ops`) directly to heap tuple IDs (`backend/prisma/migrations/20261209000000_phase4_search_optimization/migration.sql`). Faster multi-tenant reads at the cost of extra disk footprint (`1,360 kB` docs + `2,104 kB` tasks at 5k items) and modest write maintenance (`15.96 ms` doc update round-trip).
+
+## 33. Generated Columns (`GENERATED ALWAYS AS (...) STORED`)
+- **What it is:** Database-managed columns (`search_vector`) computed automatically on every `INSERT`/`UPDATE` from `title`/`name` (weight `'A'`) and `plain_text`/`description` (weight `'B'`). Keeps `to_tsvector` tokenization out of every search `SELECT` query while preserving `10/10` immediate post-Yjs freshness (`ADR-017`).
+
+## 34. Code Splitting
+- **What it is:** Partitioning frontend JavaScript into route/feature chunks (`React.lazy`, `Suspense`, `ChunkErrorBoundary`, and Vite 8 `build.rolldownOptions.output.codeSplitting.groups` isolating `tiptap-yjs`, `dnd-kit`, `socket-io`, `react-vendor`). Cuts unauthenticated `/login` JS gzip `-68.9%` (`318.98 -> 99.23 KiB`) and dashboard JS gzip `-60.7%` (`125.30 KiB`) while increasing total chunk count cleanly (`ADR-018`).
+
+## 35. Browser Performance Metrics
+- **What it is:** Real client-side loading metrics measured via Navigation Timing & `LargestContentfulPaint` (`scripts/profile-frontend.mjs`): compressed transfer bytes per route, request counts (`1 -> 8` on `/login`, `27` dashboard, `30` board, `28` doc editor), `domContentLoaded` (`143 -> 53.8 ms`), and `LCP` (`188 -> 112 ms`). Distinct from total disk build size across unused routes.
+
+## 36. Fault Injection
+- **What it is:** Deliberately injecting realistic failures (simulated PostgreSQL outages, forced socket disconnects, expired tokens mid-batch, graceful `SIGINT`/module shutdown while writes are queued, `degraded` `/health` dependency probes) in live integration/E2E tests (`phase4-reliability.integration.spec.ts`, `phase4-collaboration-races.integration.spec.ts`) rather than testing only happy paths.
+
+## 37. Container Security
+- **What it is:** Running minimal production images (`node:22-alpine`, `nginxinc/nginx-unprivileged`) under non-root UIDs (`USER node`, unprivileged Nginx `:8080`), separating build/migration CLI tooling (`migrator` stage + devDeps) from runtime images (`npm ci --omit=dev`), isolating Postgres/Redis on internal Docker networks without host port exposure, stripping `.env`/artifacts via `.dockerignore`, and hardening HTTP proxy headers (`nosniff`, `DENY`, CSRF/Cookie flags).

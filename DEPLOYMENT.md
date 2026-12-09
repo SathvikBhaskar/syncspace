@@ -93,15 +93,42 @@ node scripts/benchmark-phase2.mjs
 
 # Phase 3 Kanban concurrency, real-time board/notification latency, and PG search scaling benchmark
 node scripts/benchmark-phase3.mjs
+
+# Phase 4 collaboration profiling, micro-batch sweep/comparison, search EXPLAIN & API benchmarks, and frontend route payload profiler
+node scripts/profile-collab.mjs
+node scripts/benchmark-phase4-collab.mjs
+node scripts/profile-search.mjs
+node scripts/benchmark-phase4-search.mjs
+node scripts/profile-frontend.mjs
 ```
+
+## Production-Like Container & Nginx Proxy Verification (`docker-compose.prod.yml`)
+
+`docker-compose.prod.yml` isolates PostgreSQL 16 and Redis 7 on `networks: [internal]` (`internal: true`, zero host-exposed database/cache ports), runs Prisma migrations inside a dedicated `migrator` stage (`npx prisma migrate deploy --config prisma7.config.ts`), runs NestJS strictly as non-root `USER node`, and serves the static React/Vite SPA + `/api/` + `/socket.io/` proxy through `nginxinc/nginx-unprivileged` on port `8080`.
+
+```bash
+# Validate Compose syntax
+docker compose -f docker-compose.prod.yml config --quiet
+
+# Boot full multi-container isolated verification stack (hosts with direct Docker Hub CA trust)
+docker compose -p syncspace-prod-verify -f docker-compose.prod.yml up -d --build
+node scripts/smoke-docker.mjs
+docker compose -p syncspace-prod-verify -f docker-compose.prod.yml down -v
+
+# Local reverse-proxy + production Node bundle fallback (uses cached nginx:latest + syncspace_test)
+node scripts/smoke-docker.mjs --local-nginx
+```
+
+> **Note (`COOKIE_SECURE`):** In TLS-terminated production deployments (`HTTPS`), keep `COOKIE_SECURE=true` (or omit when `NODE_ENV=production`). `docker-compose.prod.yml` and `--local-nginx` default `COOKIE_SECURE=false` strictly for unencrypted `http://localhost:8080` smoke verification.
 
 ## CI/CD
 
-- GitHub Actions workflow is configured in `.github/workflows/ci.yml` (runs backend lint, build, Prisma generate/migrate, unit + live Postgres/Redis integration + e2e tests, frontend lint/build, and dependency audits).
-- Because this repository is currently local-only (not pushed to GitHub), the workflow has been verified via local command equivalents rather than remote GitHub Actions runners.
+- GitHub Actions workflow in `.github/workflows/ci.yml` defines four jobs: `backend` (lint, build, Prisma 7 generate/migrate, unit, integration, e2e, `npm audit --omit=dev`), `frontend` (lint, typecheck/build, audit), `playwright-e2e` (full 10-test `node scripts/run-e2e.mjs` with PostgreSQL + Redis service containers), and `docker-build` (`docker compose -f docker-compose.prod.yml config --quiet` + multi-stage `docker build` checks).
+- Because this repository is currently local-only (not pushed to GitHub), CI workflows have been validated locally rather than executed on GitHub-hosted runners (`P5-01`).
 
 ## Troubleshooting
 
 - **Docker daemon unreachable on Windows (`npipe:////./pipe/dockerDesktopLinuxEngine`):** Start Docker Desktop and wait until the Linux engine is ready.
+- **`auth.docker.io` `x509: certificate signed by unknown authority` during image pulls (`ISS-010` / `TD-009`):** Ensure Docker Desktop's VM trusts your network/proxy root CA, run `docker compose -f docker-compose.prod.yml up --build` in CI (`ci.yml`), or verify the runtime reverse-proxy locally via `node scripts/smoke-docker.mjs --local-nginx`.
 - **Port already in use (`3000` or `6379`):** SyncSpace defaults to `PORT=3001` and `REDIS_PORT=6380` to avoid colliding with pre-existing host services.
-- **Prisma client missing or stale:** Run `npx prisma generate` in `backend/`.
+- **Prisma client missing or stale:** Run `npx prisma generate --config prisma7.config.ts` in `backend/`.

@@ -217,3 +217,51 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Verification Results:** `npm run test:integration` passed all 6 suites / 21 tests including live Yjs-edit-to-search freshness, and Playwright E2E `Ctrl+K` search test passed cleanly.
 - **Regression Tests Added:** `backend/test/phase3-productivity.integration.spec.ts` ("indexes recently edited collaborative documents for immediate workspace search...") and `frontend/e2e/phase3-productivity.spec.ts`.
 - **Current Resolution Status:** RESOLVED
+
+---
+
+## ISS-009 — Native HTML `autoFocus` Stole Focus Before `useFocusTrap` Captured the Modal Trigger
+
+- **Issue ID:** ISS-009
+- **Related Task ID:** P4-10 / P4-12
+- **Date Identified:** 2026-12-09
+- **Expected Behavior:** Opening `CreateWorkspaceModal` via keyboard (`Enter`), pressing `Escape` to dismiss the dialog, restores focus directly back to the triggering `Create workspace` button (`WCAG 2.1` dialog focus restoration).
+- **Actual Behavior:** Closing `CreateWorkspaceModal` dropped focus to `document.body`, failing `await expect(openCreateBtn).toBeFocused()` in Playwright E2E Test 10.
+- **Error Messages / Sanitized Logs:**
+  ```
+  Error: expect(locator).toBeFocused() failed
+  Locator: getByRole('main').getByRole('button', { name: 'Create workspace' })
+  Expected: focused
+  Received: inactive
+  ```
+- **Steps to Reproduce:** Focus `Create workspace`, press `Enter` to mount `Modal` containing `<Input autoFocus />`, press `Escape`.
+- **Initial Hypotheses:** Native `autoFocus` on `<input>` ran during React DOM commit before `useFocusTrap`'s `useEffect` executed, causing `document.activeElement` inside `useEffect` to already be the modal's `<input>` instead of the trigger button.
+- **Investigation Performed:** Inspected `useFocusTrap.ts`, `Modal.tsx`, `CreateWorkspaceModal.tsx`, `ConfirmDialog.tsx`, and `DocumentTree.tsx`.
+- **Root Cause:** Native HTML `autoFocus` focuses the modal input synchronously during DOM insertion prior to `useEffect` execution; when the modal later unmounts, `document.contains(previouslyFocused)` is `false` because `previouslyFocused` pointed to the removed modal input rather than the trigger button.
+- **Alternative Solutions Considered:** Ref-tracking `document.activeElement` during React render; instead, replacing native `autoFocus` with declarative `data-autofocus` and focusing `initialFocusRef?.current ?? container.querySelector('[data-autofocus]:not([disabled])')` cleanly inside `useFocusTrap.ts` avoids ref mutation in render and satisfies React lint rules.
+- **Fix Implemented:** Updated `frontend/src/hooks/useFocusTrap.ts` and replaced `autoFocus` with `data-autofocus` in `CreateWorkspaceModal.tsx`, `ConfirmDialog.tsx`, and `DocumentTree.tsx`.
+- **Verification Results:** Full Playwright E2E suite passed `10/10` including explicit `await expect(openCreateBtn).toBeFocused()` and `await expect(searchBtn).toBeFocused()`.
+- **Regression Tests Added:** `frontend/e2e/phase4-reliability-a11y.spec.ts` ("supports modal focus traps, Escape focus restoration, rapid document/workspace switching, and multi-tab logout sync").
+- **Current Resolution Status:** RESOLVED
+
+---
+
+## ISS-010 — Local Docker Hub Image Pull Blocked by Corporate/Desktop Proxy `x509` Certificate Authority (`P4-13`)
+
+- **Issue ID:** ISS-010
+- **Related Task ID:** P4-13
+- **Date Identified:** 2026-12-09
+- **Expected Behavior:** Running `docker compose -p syncspace-prod-verify -f docker-compose.prod.yml up -d --build` pulls `node:22-alpine` and `nginxinc/nginx-unprivileged:1.27-alpine`, builds both multi-stage images, runs `migrator`, and boots the full isolated stack on `:8080`.
+- **Actual Behavior:** BuildKit aborted when fetching anonymous registry auth tokens from `https://auth.docker.io/token` through Docker Desktop's local proxy (`http.docker.internal:3128`) due to an untrusted TLS certificate chain.
+- **Error Messages / Sanitized Logs:**
+  ```
+  failed to authorize: failed to fetch anonymous token: Get "https://auth.docker.io/token?scope=repository%3Alibrary%2Fnode%3Apull&service=registry.docker.io": tls: failed to verify certificate: x509: certificate signed by unknown authority
+  ```
+- **Steps to Reproduce:** Execute `docker compose -p syncspace-prod-verify -f docker-compose.prod.yml up -d --build` inside `syncspace/` on the current Windows host (`Docker 29.7.2`, `HTTPProxy=http.docker.internal:3128`).
+- **Initial Hypotheses:** Host/Docker Desktop proxy performs TLS inspection or requires an external CA trust certificate not present in the Linux VM trust store; bypassing TLS verification is disallowed by project security rules.
+- **Investigation Performed:** Checked `docker images` (`postgres:16-alpine`, `redis:7-alpine`, `nginx:latest` already cached locally; no `node:22-alpine` or `nginx-unprivileged` cached), validated `docker compose -f docker-compose.prod.yml config --quiet` (`exit 0`), and verified `nginx.conf` + production `node dist/main` + `frontend/dist` (`VITE_API_URL=/api/v1`, `VITE_WS_URL=""`) inside cached `nginx:latest` container via `node scripts/smoke-docker.mjs --local-nginx`.
+- **Root Cause:** Local Docker Engine proxy (`http.docker.internal:3128`) external TLS verification failure on `auth.docker.io` (host environment issue outside application code).
+- **Alternative Solutions Considered:** Disabling TLS verification or switching Dockerfiles to unrelated cached project images (rejected — insecure and unportable). Kept genuine multi-stage non-root Dockerfiles intact and verified runtime proxy/bundle parity via cached `nginx:latest` + production backend (`smoke-docker.mjs --local-nginx`), while keeping full `docker build` verification in `.github/workflows/ci.yml`.
+- **Fix Implemented:** Documented honest environment boundary in `TECHNICAL_DEBT.md` (`TD-009`), `DEPLOYMENT.md`, `ROADMAP.md`, and `PHASE_4_ACCEPTANCE_REPORT.md`; live `nginx.conf` + production build verification passed all smoke checks (`status: PASS`).
+- **Regression Tests Added:** `scripts/smoke-docker.mjs` (both default Compose target mode and `--local-nginx` mode) + `.github/workflows/ci.yml` `docker-build` job.
+- **Current Resolution Status:** OPEN (Host Environment Blocker; Reverse-Proxy & Bundle Runtime Verified)

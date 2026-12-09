@@ -39,18 +39,25 @@
 | Removed member retaining visibility into restricted workspace notifications | `NotificationsService` read/unread queries filter by `workspace.members.some({ userId })` so removed users stop seeing notifications belonging to revoked workspaces | Verified in `notifications.service.spec.ts` & `phase3-productivity.integration.spec.ts` |
 | SQL injection or tenant leakage in PostgreSQL FTS/trigram search | `SearchService` validates workspace membership (`WORKSPACE_READ`), uses parameterized `$queryRaw` queries exclusively, scopes strictly by `workspace_id`, and hides archived items by default | Verified in `search.service.spec.ts` & `phase3-productivity.integration.spec.ts` |
 
-## 4. Dependency Vulnerability Audit (Updated 2026-12-08)
+## 4. Phase 4 Security & Hardening Audit (`P4-11` & `P4-13`, Updated 2026-12-09)
 
-Executed after Phase 3 (`@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`) without running `npm audit fix --force` (`0` new vulnerabilities introduced by `@dnd-kit`):
+| Control / Audit Check | Implementation / Result | Verification |
+| :--- | :--- | :--- |
+| Batch commit authorization linearization | `CollaborationAuthService.getBatchCommitAuthState` validates live `WorkspaceMember` `CONTENT_WRITE` + `Document.isArchived` in a single SQL `JOIN` per group commit (`BatchAuthorizationError` revokes unauthorized members inside the commit boundary) | Verified in `phase4-collaboration-races.integration.spec.ts` |
+| Immediate WS revocation on session invalidation or archive | `AuthService.logoutAll`, `UsersService.changePassword`, and `DocumentsService` archive/restore emit `user.sessions_revoked` & `document.archive_changed` via `CollaborationEventsService`, forcing immediate Socket.IO disconnect/read-only enforcement | Verified in `phase4-collaboration-races.integration.spec.ts` |
+| Secrets & credential scan across repository | `git ls-files` confirms only `.env.example` & `backend/.env.example` exist (zero `.env`, `.pem`, `.key`, `id_rsa`); targeted regex scan across `backend/src` and `frontend/src` confirms `0` hardcoded secrets | Executed `git ls-files` + pattern scan on `2026-12-09` |
+| Production container isolation & cookie flag | `postgres` and `redis` reside strictly on `internal: true` network in `docker-compose.prod.yml`; `backend` (`USER node`) omits Prisma dev CLI (`migrator` stage isolated); `frontend` uses `nginx-unprivileged` with `X-Content-Type-Options: nosniff` & `X-Frame-Options: DENY`; `COOKIE_SECURE` defaults to `NODE_ENV === 'production'` while allowing explicit `COOKIE_SECURE=false` for local HTTP proxy testing | Verified via `docker compose -f docker-compose.prod.yml config --quiet` & `smoke-docker.mjs --local-nginx` |
+
+### Dependency Vulnerability Audit (`P4-11`, Executed 2026-12-09 — No `--force`, No Unrequested Major Downgrades)
 
 - **Backend (`cd backend && npm audit`):** `25 vulnerabilities (19 moderate, 6 high, 0 critical)`:
-  - `19 moderate` (`glob <=14.0.5`, `minimatch 7.0.0–11.0.7`): dev/test dependencies only (`@nestjs/cli` and `jest` test runner).
-  - `3 high` (`ws 8.0.0–8.22.2`, `GHSA-37g9-w4hg-h9qr` via `socket.io-client` -> `engine.io-client`): `devDependencies` only (used in integration tests, never loaded in the NestJS server runtime).
-  - `3 high` (`effect <=3.22.0` [`3.20.0`], `GHSA-7589-6fvf-x4pw` via `prisma@7.10.1` -> `@prisma/config`): present in `npm audit --omit=dev` because Prisma CLI metadata declares transitive dependencies; `prisma` CLI is invoked only for offline migrations/client generation, never inside NestJS HTTP/WebSocket request paths (`TD-002`).
-- **Frontend (`cd frontend && npm audit` and `npm audit --omit=dev`):** `3 high severity vulnerabilities (0 moderate, 0 critical)`:
-  - `ws 8.0.0–8.22.2` (`8.21.3` installed; `GHSA-37g9-w4hg-h9qr` Memory exhaustion DoS via unbounded automatic pong responses) pulled transitively by `socket.io-client@4.8.4 -> engine.io-client -> ws`. In browser builds (`vite build`), `engine.io-client` uses native browser `WebSocket` rather than the Node.js `ws` package (`ws` is excluded from client browser bundles). Tracked openly in `TECHNICAL_DEBT.md` (`TD-006`).
+  - `19 moderate` (`glob`, `minimatch`): dev/test tooling only (`@nestjs/cli` and `jest`).
+  - `3 high` (`ws` via `socket.io-client -> engine.io-client`): `devDependencies` only (used strictly in Jest/benchmark scripts, never in NestJS runtime).
+  - **Backend Production Only (`npm audit --omit=dev`):** `3 high (0 critical, 0 moderate)` (`prisma -> @prisma/config -> effect` ReDoS in `Schema.TemplateLiteral`, `GHSA-7589-6fvf-x4pw`). Prisma CLI is never executed by NestJS request handlers and is excluded from the `runner` Docker stage (`TD-002`; `npm audit fix --force` would destructively downgrade Prisma `7.10.1 -> 6.12.0`).
+- **Frontend (`cd frontend && npm audit` and `npm audit --omit=dev`):** `3 high (0 moderate, 0 critical)` (`socket.io-client -> engine.io-client -> ws`, `GHSA-37g9-w4hg-h9qr` memory exhaustion via unbounded auto pong). Browser bundles use native `window.WebSocket` (`ws` is Node-only, excluded from Vite runtime bundle); `npm audit fix --force` proposes a breaking downgrade to `socket.io-client@4.2.0` (`TD-006`).
 
-## 5. Known Unresolved Risks (Deferred to Phase 4 / Beyond)
+## 5. Known Unresolved Risks
 
-- Throttler storage (`@nestjs/throttler`) and `DocumentRoomManager` / `CollaborationEventsService` operate per Node instance (`TD-004`, `TD-005`), requiring Redis-backed throttler storage + Redis Streams / `@socket.io/redis-adapter` when scaling horizontally across multiple backend replicas.
+- Throttler storage (`@nestjs/throttler`) and `DocumentRoomManager` / `CollaborationEventsService` operate per Node instance (`TD-004`, `TD-005`), limiting backend deployment to `replicas: 1` (`ARCHITECTURE.md §7.3`) until distributed Redis routing/leases are built.
+- Upstream advisories `TD-002` (`effect` via Prisma CLI) and `TD-006` (`ws` via `socket.io-client` optional Node transport) remain open pending upstream non-breaking patches.
 - Comments are intentionally plain text + validated `@[Name](uuid)` tokens (`ADR-014`); if rich-text comments are introduced later, server-side HTML sanitization will be required.

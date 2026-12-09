@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file using [Semantic Versioning](https://semver.org/).
 
+## [0.4.0-phase4] — 2026-12-09
+
+### Added
+- Collaboration profiling harness (`backend/src/collaboration/collaboration-profiler.ts`, `scripts/profile-collab.mjs`) and bounded micro-batching benchmark (`scripts/benchmark-phase4-collab.mjs`).
+- Prisma migration `20261209000000_phase4_search_optimization` adding stored generated weighted `search_vector` (`tsvector`) columns and GIN indexes across `documents`, `boards`, and `tasks`, plus `scripts/profile-search.mjs` and `scripts/benchmark-phase4-search.mjs`.
+- Route-based frontend code splitting (`React.lazy` routes, `ChunkErrorBoundary`, lazy `CommandSearchModal`, Vite 8 `codeSplitting.groups`), `frontend/src/hooks/useFocusTrap.ts`, `aria-live="polite"` sync banner, `:focus-visible` & `prefers-reduced-motion` support, and `scripts/profile-frontend.mjs`.
+- Collaboration concurrency race suite (`backend/test/phase4-collaboration-races.integration.spec.ts`), search correctness & freshness suite (`backend/test/phase4-search-correctness.integration.spec.ts`), fault-recovery integration suite (`backend/test/phase4-reliability.integration.spec.ts`), and Playwright Phase 4 reliability/a11y E2E test (`frontend/e2e/phase4-reliability-a11y.spec.ts`).
+- Production-like container configuration: multi-stage non-root `backend/Dockerfile` (`migrator` + `runner`), unprivileged Nginx `frontend/Dockerfile` & `frontend/nginx.conf`, isolated internal-network `docker-compose.prod.yml`, `scripts/smoke-docker.mjs`, and `ADR-016`–`ADR-019` + `PERFORMANCE_REPORT.md`.
+
+### Changed
+- `DocumentRoomManager` & `DocumentPersistenceService` now execute bounded micro-batched group commits (`COLLAB_PERSIST_MODE=batched|sequential`, default `2 ms` window / `64` max updates) with isolated `previewDoc` staging, single-SQL `CollaborationAuthService.getBatchCommitAuthState` validation, `SELECT ... FOR UPDATE` compaction/restore locks, debounced compaction (`200 ms`), and `onModuleDestroy` batch flush (cut DB txs `-90.4%`, server p50 ack `-90.8%`, sustained `10x10/s` p50 `-94.0%`).
+- `SearchService` now runs staged InitPlan FTS queries (`SEARCH_MODE=optimized|legacy`) with conditional `pg_trgm` fallback and deferred `ts_headline` evaluation (cut 1,500-item Phase 3 p50 `-73.4%` to `41.20 ms` and 5,000-item p50 `-55.8%` to `46.81 ms`).
+- Expanded `.github/workflows/ci.yml` with Prisma 7 `--config prisma7.config.ts` flags, aligned production audits, Playwright E2E job, and Docker build job.
+- `AuthController` supports optional `COOKIE_SECURE` env override and frontend socket helpers normalize empty `VITE_WS_URL` cleanly for same-origin Nginx reverse-proxy deployments.
+
+### Fixed
+- `ISS-009`: Replaced native `autoFocus` with `data-autofocus` across modal forms (`CreateWorkspaceModal`, `ConfirmDialog`, `DocumentTree`) handled by `useFocusTrap.ts` so `Escape` cleanly restores focus to the triggering control.
+- Emitted `user.sessions_revoked` (`logoutAll` / password change) and `document.archive_changed` via `CollaborationEventsService` so active Socket.IO rooms terminate or enforce read-only access immediately.
+
 ## [0.3.0-phase3] — 2026-12-08
 
 ### Added

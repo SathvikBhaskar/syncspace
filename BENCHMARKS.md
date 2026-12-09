@@ -293,4 +293,6 @@ Script: `node scripts/benchmark-phase4-collab.mjs` (`16` matrix runs across `2, 
 
 ---
 
-## Planned Future Benchmarks (Phase 4 Remaining)
+## Phase 4 Performance Summary
+
+- Complete before-and-after analysis and Phase 4 target attainment tables are maintained in [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md).

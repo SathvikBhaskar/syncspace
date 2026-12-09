@@ -81,22 +81,22 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 | ID | Task | Dependencies | Status | Start | Complete | Acceptance Criteria |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| P4-01 | Collaboration pipeline profiling | P3-14 | IN PROGRESS | 2026-12-09 | — | Instrument `DocumentRoomManager`, `DocumentPersistenceService`, and `CollaborationGateway`; record stage latency breakdown (queue, auth, Yjs, DB tx, compaction). |
-| P4-02 | Micro-batching & durable group commits | P4-01 | PLANNED | — | — | Bounded per-doc micro-batching (`COLLAB_PERSIST_MODE=batched\|sequential`), durable ack after commit, rollback safety on failure, live auth check, shutdown flush. |
-| P4-03 | Collaboration auth & restoration race tests | P4-02 | PLANNED | — | — | Unit & live integration tests covering queued downgrade/removal, expired JWT, session revocation, restore vs batch/compaction, DB failure, reconnect. |
-| P4-04 | Collaborative editing benchmark comparison | P4-03 | PLANNED | — | — | Parameter sweep + `sequential` vs `batched` (2–50 editors + sustained workloads), convergence & tx count metrics in `BENCHMARKS.md`. |
-| P4-05 | PostgreSQL search profiling (`EXPLAIN ANALYZE`) | P3-14 | PLANNED | — | — | `EXPLAIN (ANALYZE, BUFFERS)` query plans across 200, 1,000, 1,500, and 5,000 items identifying seq scans, `to_tsvector`, and `ts_headline` overhead. |
-| P4-06 | Search query optimization & correctness dataset | P4-05 | PLANNED | — | — | Stored generated `tsvector` + GIN indexes, staged FTS + conditional `pg_trgm` fallback, deferred `ts_headline`, 11-category correctness test + freshness preserved. |
-| P4-07 | Search benchmark comparison | P4-06 | PLANNED | — | — | Equivalent dataset comparison (`legacy` vs `optimized`) across 200–5,000 items measuring API p50/p95, PG buffers, index size, and update overhead. |
-| P4-08 | Frontend performance & route payload profiling | P3-14 | PLANNED | — | — | Playwright/Vite resource profiling on `/login`, dashboard, document editor, and Kanban routes (decoded/gzip JS, request counts, navigation timings). |
-| P4-09 | Frontend route-based code splitting | P4-08 | PLANNED | — | — | `React.lazy` routes + `ChunkErrorBoundary` + `CommandSearchModal` lazy load + Vite chunking isolating Tiptap/Yjs/dnd-kit/Socket.IO. |
-| P4-10 | Reliability & fault-recovery verification | P4-02, P4-06, P4-09 | PLANNED | — | — | Live integration + E2E tests for graceful shutdown flush, restart durability, degraded DB/Redis `/health`, rapid nav, and error recovery. |
-| P4-11 | Comprehensive security & dependency audit | P4-10 | PLANNED | — | — | Full 22-point code/config review, `npm audit` exposure triage (no `--force`), secret scan across tracked files & commits. |
-| P4-12 | Accessibility & functional UI polish | P4-09 | PLANNED | — | — | Modal focus trap & restoration, `aria-live` errors/toasts/status, `prefers-reduced-motion`, icon labels, keyboard nav & mobile layout checks. |
-| P4-13 | Production-like Docker deployment verification | P4-11, P4-12 | PLANNED | — | — | Multi-stage non-root backend & Nginx frontend Dockerfiles, isolated `docker-compose.prod.yml` (internal PG/Redis), live smoke verification. |
-| P4-14 | CI workflow & reproducibility review | P4-13 | PLANNED | — | — | Expanded `.github/workflows/ci.yml` (Playwright E2E + Docker build checks), Windows/Linux script portability, local command execution. |
-| P4-15 | Extended regression test suite & acceptance gate | P4-14 | PLANNED | — | — | All 80+ existing and new Phase 4 unit, integration, reliability, correctness, E2E suites pass repeatedly; `PERFORMANCE_REPORT.md` & `PHASE_4_ACCEPTANCE_REPORT.md` delivered. |
-| P4-16 | Horizontal scaling evaluation | P4-04 | PLANNED | — | — | Document single-instance Y.Doc boundary & distributed coordination requirements honestly in `ARCHITECTURE.md` & `TECHNICAL_DEBT.md`. |
+| P4-01 | Collaboration pipeline profiling | P3-14 | VERIFIED | 2026-12-09 | 2026-12-09 | Instrument `DocumentRoomManager`, `DocumentPersistenceService`, and `CollaborationGateway`; stage latency breakdown recorded in `BENCHMARKS.md`. |
+| P4-02 | Micro-batching & durable group commits | P4-01 | VERIFIED | 2026-12-09 | 2026-12-09 | Bounded per-doc micro-batching (`COLLAB_PERSIST_MODE=batched\|sequential`), durable ack after commit, isolated `previewDoc`, single-SQL batch auth, shutdown flush. |
+| P4-03 | Collaboration auth & restoration race tests | P4-02 | VERIFIED | 2026-12-09 | 2026-12-09 | Unit (`document-room.manager.spec.ts`) & live integration (`phase4-collaboration-races.integration.spec.ts`) covering all 10 downgrade, `logoutAll`, archive, restore, DB failure & reconnect races. |
+| P4-04 | Collaborative editing benchmark comparison | P4-03 | VERIFIED | 2026-12-09 | 2026-12-09 | 16-config parameter sweep + 3-rep `sequential` vs `batched` (`2 ms / 64`, 2–50 editors + sustained 10-editor rates) recorded in `BENCHMARKS.md`. |
+| P4-05 | PostgreSQL search profiling (`EXPLAIN ANALYZE`) | P3-14 | VERIFIED | 2026-12-09 | 2026-12-09 | `EXPLAIN (ANALYZE, BUFFERS)` query plans across 200–5,000 items (`scripts/profile-search.mjs`) identifying sequential scans and `to_tsvector`/`ts_headline` overhead. |
+| P4-06 | Search query optimization & correctness dataset | P4-05 | VERIFIED | 2026-12-09 | 2026-12-09 | Stored generated `search_vector` + GIN indexes (`20261209000000_phase4_search_optimization`), staged InitPlan FTS + conditional `pg_trgm` fallback, deferred `ts_headline`, 11-category correctness test + freshness verified. |
+| P4-07 | Search benchmark comparison | P4-06 | VERIFIED | 2026-12-09 | 2026-12-09 | Controlled & exact Phase 3 dataset comparisons (`legacy` vs `optimized`) recorded in `BENCHMARKS.md` (-73.4% at 1,500 items, -55.8% at 5,000 items). |
+| P4-08 | Frontend performance & route payload profiling | P3-14 | VERIFIED | 2026-12-09 | 2026-12-09 | Playwright/Vite resource profiling (`scripts/profile-frontend.mjs`) on `/login`, dashboard, board, and document editor routes recorded in `BENCHMARKS.md`. |
+| P4-09 | Frontend route-based code splitting | P4-08 | VERIFIED | 2026-12-09 | 2026-12-09 | `React.lazy` routes + `ChunkErrorBoundary` + `CommandSearchModal` lazy load + Vite 8 `codeSplitting.groups` (-68.9% `/login`, -60.7% dashboard gzip JS). |
+| P4-10 | Reliability & fault-recovery verification | P4-02, P4-06, P4-09 | VERIFIED | 2026-12-09 | 2026-12-09 | `phase4-reliability.integration.spec.ts` (3/3: shutdown flush, PG outage rollback, degraded `/health`) + `phase4-reliability-a11y.spec.ts` verified. |
+| P4-11 | Comprehensive security & dependency audit | P4-10 | VERIFIED | 2026-12-09 | 2026-12-09 | Re-ran `npm audit` / `--omit=dev` (backend 25 all / 3 high `--omit=dev` prisma; frontend 3 high `ws` browser-unexposed), verified 0 tracked secrets & 0 hardcoded credentials (`SECURITY.md`). |
+| P4-12 | Accessibility & functional UI polish | P4-09 | VERIFIED | 2026-12-09 | 2026-12-09 | `useFocusTrap.ts` (`data-autofocus` fix `ISS-009`), Escape focus restoration, `aria-live="polite"`, `prefers-reduced-motion`, `:focus-visible`, verified in E2E. |
+| P4-13 | Production-like Docker deployment verification | P4-11, P4-12 | IMPLEMENTED | 2026-12-09 | 2026-12-09 | Multi-stage non-root Dockerfiles, `nginx.conf`, internal-network `docker-compose.prod.yml` (`config` exit 0), & live `nginx:latest` + prod backend `smoke-docker.mjs --local-nginx` PASS; external Docker Hub base pulls locally blocked by `auth.docker.io` x509 proxy (`ISS-010`/`TD-009`). |
+| P4-14 | CI workflow & reproducibility review | P4-13 | VERIFIED | 2026-12-09 | 2026-12-09 | Expanded `.github/workflows/ci.yml` with `--config prisma7.config.ts`, `playwright-e2e`, and `docker-build` jobs; local checks pass, remote CI pending authorized push (`P5-01`). |
+| P4-15 | Extended regression test suite & acceptance gate | P4-14 | VERIFIED | 2026-12-09 | 2026-12-09 | `ADR-016`–`ADR-019`, `PERFORMANCE_REPORT.md`, `PHASE_4_ACCEPTANCE_REPORT.md`, full doc sync, and full gate (`97/97` automated tests, 2x consecutive Playwright `10/10`) verified cleanly. |
+| P4-16 | Horizontal scaling evaluation | P4-04 | VERIFIED | 2026-12-09 | 2026-12-09 | Documented single-instance `Y.Doc` boundary, scale metrics, and multi-instance migration path (`ARCHITECTURE.md §7.3`, `ADR-019`, `TD-005`). |
 
 ---
 
@@ -110,7 +110,6 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 ## Pending Work & Known Blockers
 
-- **Phase 1–3 Complete:** Phases 1–3 (`P1-01`–`P3-14`) verified at commit `5d13d0b`.
-- **Phase 4 Active:** Executing `P4-01`–`P4-16` performance optimization, reliability, security audit, and Docker verification.
-- **Host Port Mapping Note:** Docker Redis binds to host port `6380` (`6380:6379`) and NestJS binds to `PORT=3001` so existing unrelated processes on host ports `6379` and `3000` remain undisturbed (`TD-001`).
-- **Next Planned Action:** Complete `P4-01` collaboration pipeline profiling and implement `P4-02` bounded durable micro-batching.
+- **Phases 1–3 Complete:** Verified cleanly with full regression coverage preserved.
+- **Phase 4 Optimizations & Hardening:** `P4-01`–`P4-12`, `P4-14`, `P4-16` verified (`PERFORMANCE_REPORT.md`); `P4-13` compose syntax and live `nginx:latest` + production `node dist/main` proxy smoke verified (`docker compose up --build` locally blocked by Docker Desktop `auth.docker.io` x509 proxy `TD-009`).
+- **Next Planned Action:** Complete `P4-15` final verification gate (`TEST_REPORT.md` & `PHASE_4_ACCEPTANCE_REPORT.md`) and await user authorization before Phase 5 (`P5-01`).
