@@ -4,7 +4,10 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-semver:major"]
     labels:
       - "dependencies"
       - "backend"
@@ -14,7 +17,10 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-semver:major"]
     labels:
       - "dependencies"
       - "frontend"
@@ -24,6 +30,10 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-semver:major"]
     labels:
       - "dependencies"
       - "docker"
@@ -32,6 +42,10 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-semver:major"]
     labels:
       - "dependencies"
       - "docker"
@@ -40,6 +54,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-semver:major"]
     labels:
       - "dependencies"
       - "ci"
