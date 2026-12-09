@@ -100,16 +100,28 @@ Build **SyncSpace**, a real-time collaborative workspace combining selected core
 
 ---
 
-## Phase 5 — UI Polish, GitHub Publication & Recruiter Presentation
+## Phase 5 — Final Release, Deployment Verification & Recruiter Readiness
 
 | ID | Task | Dependencies | Status | Start | Complete | Acceptance Criteria |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| P5-01 | Portfolio branding, README polish, remote CI & `FINAL_REPORT.md` | P4-15 | PLANNED | — | — | Recruiter-facing demo guide, authorized GitHub push & remote CI run, final project acceptance report (`FINAL_REPORT.md`). |
+| P5-01 | Resolve deployment blockers (`ISS-010` / `TD-009`) | P4-13 | BLOCKED | 2026-12-09 | — | Diagnosed host `http.docker.internal:3128` x509 TLS failure (`200 OK` on Windows host); refused TLS bypass; clean Linux CI runner verification queued in `ci.yml`. |
+| P5-02 | Final codebase, secret & dependency audit | P4-15 | VERIFIED | 2026-12-09 | 2026-12-09 | `FINAL_CODE_REVIEW.md` (`FCR-001`–`FCR-008`), 50-commit history scan (`0` non-test secrets, `0` machine paths), OSI license check, `npm audit` re-verified. |
+| P5-03 | Complete UI/UX review & visual polish | P5-02 | PLANNED | — | — | Live browser inspection across all routes & modals (`UI_REVIEW.md`), visual consistency polish, zero fake stats/gradients. |
+| P5-04 | Brand identity & lightweight public landing page | P5-03 | PLANNED | — | — | SVG wordmark/favicon, metadata, lazy `/` landing page without Tiptap/Yjs/dnd-kit/socket.io, payload measured. |
+| P5-05 | Responsive design & accessibility verification | P5-03, P5-04 | PLANNED | — | — | Playwright responsive matrix across `360px`–`1920px` widths (`0` horizontal overflow), keyboard & focus checks. |
+| P5-06 | Reproducible demonstration workspace seed | P5-02 | PLANNED | — | — | Idempotent `scripts/seed-demo.mjs` seeding `Product Engineering Team` workspace, 5 Yjs docs, Kanban board, comments & demo roles. |
+| P5-07 | GitHub repository preparation & hygiene | P5-01..P5-06 | PLANNED | — | — | Clean repo structure, no machine paths/stale files, third-party license check, pending owner approval for `LICENSE` & remote push. |
+| P5-08 | Recruiter-grade `README.md` | P5-06, P5-07 | PLANNED | — | — | Concise technical README with genuine screenshots, SVG architecture diagram, honest benchmark table, setup/test commands & limitations. |
+| P5-09 | Application screenshots, architecture SVG & demo walkthrough | P5-03..P5-06 | PLANNED | — | — | Genuine Playwright captures in `docs/assets/*.png`, `architecture.svg`, and reproducible `record-demo.mjs` sequence. |
+| P5-10 | Zero-cost deployment evaluation | P5-01 | PLANNED | — | — | Honest evaluation of free-tier hosting constraints vs Node+PG+Redis+WS+TLS requirements in `DEPLOYMENT.md`. |
+| P5-11 | CI/CD & clean-room fresh clone reproducibility | P5-07, P5-08 | PLANNED | — | — | Verified fresh isolated clone install/lint/build/tests using documented steps; remote GitHub Actions execution pending authorized push. |
+| P5-12 | Resume & portfolio integration package | P5-08, P5-09 | PLANNED | — | — | Verified `RESUME_CONTENT.md` & `PORTFOLIO_CONTENT.md` backed by actual benchmarks and code. |
+| P5-13 | Comprehensive interview preparation & study guide | P5-02, P5-12 | PLANNED | — | — | 3-level `INTERVIEW_PREPARATION.md` updates, `CODEBASE_TOUR.md`, and 7-day `LEARNING_PLAN.md`. |
+| P5-14 | Final verification suite & release reports | P5-01..P5-13 | PLANNED | — | — | Full post-edit gate (backend+frontend+benchmarks+smoke+2x Playwright), `PHASE_5_ACCEPTANCE_REPORT.md` & `FINAL_REPORT.md`. |
 
 ---
 
 ## Pending Work & Known Blockers
 
-- **Phases 1–3 Complete:** Verified cleanly with full regression coverage preserved.
-- **Phase 4 Optimizations & Hardening:** `P4-01`–`P4-12`, `P4-14`, `P4-16` verified (`PERFORMANCE_REPORT.md`); `P4-13` compose syntax and live `nginx:latest` + production `node dist/main` proxy smoke verified (`docker compose up --build` locally blocked by Docker Desktop `auth.docker.io` x509 proxy `TD-009`).
-- **Next Planned Action:** Complete `P4-15` final verification gate (`TEST_REPORT.md` & `PHASE_4_ACCEPTANCE_REPORT.md`) and await user authorization before Phase 5 (`P5-01`).
+- **Phases 1–4 Complete (`456092a`):** All `P1`–`P4` deliverables verified (`CONDITIONAL PASS` due solely to external host Docker proxy TLS `TD-009` and remote CI pending push).
+- **Phase 5 Active:** Executing final release verification, UI polish, demo seed, documentation, and interview materials without expanding core feature scope.
