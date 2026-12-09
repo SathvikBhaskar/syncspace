@@ -1,6 +1,10 @@
 # Localhost-only HTTP smoke-test override for docker-compose.prod.yml.
+# Binds exposed frontend HTTP edge strictly to 127.0.0.1 and allows plain HTTP cookies on localhost.
 # Usage: docker compose -f docker-compose.prod.yml -f docker-compose.prod.local.yml up -d --build
 services:
   backend:
     environment:
       COOKIE_SECURE: "false"
+  frontend:
+    ports: !override
+      - "127.0.0.1:${APP_PORT:-8080}:8080"

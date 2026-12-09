@@ -11,6 +11,13 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
 
+  const trustProxyRaw = configService.get<string>('TRUST_PROXY')?.trim();
+  if (trustProxyRaw && trustProxyRaw !== 'false' && trustProxyRaw !== '0') {
+    const parsedHops = Number(trustProxyRaw);
+    const trustSetting = Number.isInteger(parsedHops) && parsedHops > 0 ? parsedHops : trustProxyRaw;
+    app.getHttpAdapter().getInstance().set('trust proxy', trustSetting);
+  }
+
   app.use(helmet());
   app.use(cookieParser());
 

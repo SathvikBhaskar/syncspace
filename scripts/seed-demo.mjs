@@ -77,9 +77,44 @@ function buildYjsDocBuffer(sections) {
   };
 }
 
+function assertSafeDemoTarget(connectionString) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run demo seed when NODE_ENV=production.');
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(connectionString);
+  } catch {
+    throw new Error('Refusing to run demo seed: invalid DATABASE_URL / DEMO_DATABASE_URL.');
+  }
+
+  const host = (parsed.hostname || '').toLowerCase();
+  const dbName = parsed.pathname.replace(/^\//, '').toLowerCase();
+  const isLoopbackHost = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  const isStandardLocalDb = dbName === 'syncspace_dev' || dbName === 'syncspace_test';
+
+  if (dbName.includes('prod')) {
+    throw new Error(
+      `Refusing to seed demonstration accounts into production-named database "${dbName}".`,
+    );
+  }
+
+  if (!isLoopbackHost || !isStandardLocalDb) {
+    const allowFlag = process.argv.includes('--allow-nonlocal-demo');
+    const confirmEnv = process.env.CONFIRM_DEMO_SEED === 'yes';
+    if (!allowFlag || !confirmEnv) {
+      throw new Error(
+        `Refusing unsafe demo seed target (${host}/${dbName}). Only localhost syncspace_dev/syncspace_test are permitted by default; pass both --allow-nonlocal-demo and CONFIRM_DEMO_SEED=yes to override intentionally.`,
+      );
+    }
+  }
+}
+
 async function main() {
   const resetDemo = process.argv.includes('--reset');
   const connectionString = resolveConnectionString();
+  assertSafeDemoTarget(connectionString);
   const adapter = new PrismaPg({ connectionString });
   const prisma = new PrismaClient({ adapter });
 

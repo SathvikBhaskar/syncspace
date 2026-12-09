@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -60,6 +61,9 @@ function loadBackendEnvForTest() {
     CORS_ORIGIN: 'http://localhost:8080',
     COOKIE_SECURE: 'false',
     SWAGGER_ENABLED: 'false',
+    TRUST_PROXY: '1',
+    JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
+    JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
     REDIS_DB: '1',
     THROTTLE_LIMIT: '300',
   };

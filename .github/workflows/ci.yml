@@ -217,10 +217,20 @@ jobs:
         working-directory: backend
         run: npm ci
 
-      - name: Validate production and localhost override Docker Compose syntax
+      - name: Verify production Compose rejects missing secrets and generate ephemeral CI secrets
+        run: |
+          if docker compose -f docker-compose.prod.yml config --quiet >/dev/null 2>&1; then
+            echo "ERROR: docker-compose.prod.yml unexpectedly allowed missing secrets"
+            exit 1
+          fi
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Validate production and localhost-bound Docker Compose syntax
         run: |
           docker compose -f docker-compose.prod.yml config --quiet
-          docker compose -f docker-compose.prod.yml -f docker-compose.prod.local.yml config --quiet
+          docker compose -f docker-compose.prod.yml -f docker-compose.prod.local.yml config | grep -q "127.0.0.1"
 
       - name: Build and boot full production Docker Compose stack
         run: docker compose -p syncspace-ci-prod -f docker-compose.prod.yml -f docker-compose.prod.local.yml up -d --build
