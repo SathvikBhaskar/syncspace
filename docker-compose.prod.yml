@@ -1,0 +1,119 @@
+# Production-like multi-container verification stack.
+# Postgres and Redis sit strictly on internal bridge networks with zero host port exposure.
+# Only the unprivileged Nginx frontend edge exposes port 8080 and proxies /api and /socket.io.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-syncspace_prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prod_verify_pg_password_not_for_live_use}
+      POSTGRES_DB: ${POSTGRES_DB:-syncspace_prod}
+    volumes:
+      - syncspace_prod_pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-syncspace_prod} -d ${POSTGRES_DB:-syncspace_prod}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - syncspace_prod_redisdata:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrator:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-syncspace_prod}:${POSTGRES_PASSWORD:-prod_verify_pg_password_not_for_live_use}@postgres:5432/${POSTGRES_DB:-syncspace_prod}?schema=public
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runner
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-syncspace_prod}:${POSTGRES_PASSWORD:-prod_verify_pg_password_not_for_live_use}@postgres:5432/${POSTGRES_DB:-syncspace_prod}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-prod_verify_access_secret_min_32_characters_long}
+      JWT_ACCESS_EXPIRES_IN: 15m
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-prod_verify_refresh_secret_min_32_characters_long}
+      JWT_REFRESH_EXPIRES_IN: 7d
+      THROTTLE_LIMIT: 300
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 6
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        VITE_API_URL: /api/v1
+        VITE_WS_URL: ""
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    networks:
+      - internal
+      - edge
+    depends_on:
+      backend:
+        condition: service_healthy
+
+networks:
+  internal:
+    internal: true
+  edge:
+    driver: bridge
+
+volumes:
+  syncspace_prod_pgdata:
+  syncspace_prod_redisdata:

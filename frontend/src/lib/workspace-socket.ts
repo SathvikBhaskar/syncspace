@@ -2,7 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import { getAccessToken, refreshSessionSingleFlight } from '@/lib/api';
 import type { NotificationItem, WorkspaceRole } from '@/types/api';
 
-const WS_URL = import.meta.env.VITE_WS_URL ?? 'http://localhost:3001';
+const WS_URL = (import.meta.env.VITE_WS_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
 
 export interface BoardRealtimeEvent {
   eventId: string;

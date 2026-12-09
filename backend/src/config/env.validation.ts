@@ -28,6 +28,10 @@ export class EnvironmentVariables {
   @IsString()
   NODE_ENV: string = 'development';
 
+  @IsOptional()
+  @IsString()
+  COOKIE_SECURE?: string;
+
   @IsInt()
   @Min(1)
   @Max(65535)

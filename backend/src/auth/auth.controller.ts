@@ -147,10 +147,12 @@ export class AuthController {
 
   private cookieBaseOptions(): CookieOptions {
     const isProd = this.configService.get<string>('NODE_ENV') === 'production';
+    const cookieSecure = this.configService.get<string>('COOKIE_SECURE');
+    const secure = cookieSecure !== undefined ? cookieSecure === 'true' : isProd;
     return {
       httpOnly: true,
       sameSite: 'lax',
-      secure: isProd,
+      secure,
       path: '/api/v1/auth',
     };
   }
