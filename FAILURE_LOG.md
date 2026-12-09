@@ -265,3 +265,30 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Fix Implemented:** Documented honest environment boundary in `TECHNICAL_DEBT.md` (`TD-009`), `DEPLOYMENT.md`, `ROADMAP.md`, and `PHASE_4_ACCEPTANCE_REPORT.md`; live `nginx.conf` + production build verification passed all smoke checks (`status: PASS`).
 - **Regression Tests Added:** `scripts/smoke-docker.mjs` (both default Compose target mode and `--local-nginx` mode) + `.github/workflows/ci.yml` `docker-build` job.
 - **Current Resolution Status:** OPEN (Host Environment Blocker; Reverse-Proxy & Bundle Runtime Verified)
+
+---
+
+## ISS-011 — GitHub Actions `npm ci` `EUSAGE` Lockfile Rejection Under Node 22 (`npm@10.x`) vs Local Node 24 (`npm@11.6.0`)
+
+- **Issue ID:** ISS-011
+- **Related Task ID:** Release Publication / CI Verification
+- **Date Identified:** 2026-12-09
+- **Expected Behavior:** Running `npm ci` inside `backend/` on GitHub Actions `ubuntu-latest` (`actions/setup-node@v4` with `node-version: 22`) and `backend/Dockerfile` (`node:22-alpine`) installs dependencies cleanly from `backend/package-lock.json`.
+- **Actual Behavior:** On the first GitHub Actions run (`https://github.com/SathvikBhaskar/syncspace/actions/runs/48263432286`, commit `781fc3a`), `Frontend Lint, Typecheck, Build & Audit` passed, whereas both `Backend Lint, Build, Tests & Audit` (Step 5) and `Docker Compose & Multi-Stage Production Stack Verification` (Step 4) failed in `< 1 s` at `npm ci`.
+- **Error Messages / Sanitized Logs:**
+  ```
+  npm error code EUSAGE
+  npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+  npm error Missing: chokidar@4.0.3 from lock file (x3)
+  npm error Missing: readdirp@4.1.2 from lock file (x3)
+  ```
+- **Steps to Reproduce:** Run `npx -y npm@10.9.2 ci --dry-run` inside `syncspace/backend/` against the `npm@11.6.0`-generated `backend/package-lock.json`.
+- **Initial Hypotheses:** `npm@11.6.0` (bundled with local Node `v24.8.0`) hoisted/omitted separate nested entries for `chokidar@4.0.3` and `readdirp@4.1.2` across three transitive callers (`@nestjs/schematics` / webpack/watcher chains while top-level `chokidar` resolved to `5.0.0`), causing `npm@10.x`'s strict `npm ci` tree validator on Node 22 runners to fail with `EUSAGE`.
+- **Investigation Performed:** Checked GitHub Actions run `48263432286` step timings (`< 1 s` failure at `npm ci`), compared `backend/package.json` vs `backend/package-lock.json` (`check_backend_lock.mjs`), and reproduced the exact `EUSAGE` error locally with `npx -y npm@10.9.2 ci --dry-run`.
+- **Root Cause:** Lockfile tree-validation divergence between `npm@11.6.0` (Node 24 local lockfile generation) and `npm@10.x` (Node 22 CI and `node:22-alpine` Docker images) on nested `chokidar@4.0.3` / `readdirp@4.1.2` entries.
+- **Alternative Solutions Considered:** Upgrading CI & Dockerfiles solely to Node 24 / `npm@11` (rejected because declared `"engines"` intentionally supports `^20.19.0 || ^22.12.0 || >=24.0.0`, so `npm@10` on Node 22 must work cleanly).
+- **Fix Implemented:** Regenerated `backend/package-lock.json` cleanly via `npx -y npm@10.9.2 install --package-lock-only` without changing application dependencies or loosening lint/test checks.
+- **Verification Results:** `npx -y npm@10.9.2 ci --dry-run`, `npx -y npm@10.9.2 ci --omit=dev --dry-run`, and local `npm@11.6.0` `npm ci --dry-run` all exited `0`; `backend` lint, build, and unit suite passed cleanly.
+- **Regression Tests Added:** Live `SyncSpace CI` execution (`backend` + `docker-build` jobs) on `ubuntu-latest`.
+- **Current Resolution Status:** RESOLVED
+- **Lessons Learned:** When supporting Node `20.19+` / `22.12+` / `24+` with lockfiles, validate `npm ci` compatibility against `npm@10` as well as local `npm@11` whenever nested multi-major dev dependencies (`chokidar` 4 vs 5) exist.
