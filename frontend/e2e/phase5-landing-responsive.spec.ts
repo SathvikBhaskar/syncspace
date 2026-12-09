@@ -13,7 +13,11 @@ test.describe('SyncSpace Phase 5 Landing & Responsive Verification', () => {
       }),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Create an account' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Primary actions' })
+        .getByRole('link', { name: 'Sign in', exact: true }),
+    ).toBeVisible();
 
     // Check theme toggle on landing page.
     await page.getByRole('button', { name: 'Toggle color theme' }).click();

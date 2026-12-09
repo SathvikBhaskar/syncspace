@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">SyncSpace System Architecture</title>
+  <desc id="arch-desc">Multi-tenant real-time collaborative workspace connecting React 19 + Tiptap + Yjs + dnd-kit clients via Nginx Edge to a single-instance NestJS REST and Socket.IO backend backed by PostgreSQL 16 and Redis 7.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+    </marker>
+    <style>
+      .title { font: 700 20px system-ui, -apple-system, Segoe UI, Roboto, sans-serif; fill: #0f172a; }
+      .sub { font: 400 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif; fill: #475569; }
+      .box-title { font: 600 14px system-ui, -apple-system, Segoe UI, Roboto, sans-serif; fill: #0f172a; }
+      .box-text { font: 400 11.5px system-ui, -apple-system, Segoe UI, Roboto, sans-serif; fill: #334155; }
+      .badge { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1d4ed8; }
+      .zone { font: 600 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif; fill: #64748b; letter-spacing: 0.06em; text-transform: uppercase; }
+      .edge-label { font: 500 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #334155; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="620" fill="#ffffff" rx="12" />
+  <text x="36" y="42" class="title">SyncSpace — Production-Like System Architecture</text>
+  <text x="36" y="62" class="sub">Single authoritative NestJS collaboration instance · Durable Yjs micro-batch group commits · Staged PostgreSQL FTS + GIN</text>
+
+  <!-- Browser Clients -->
+  <rect x="36" y="96" width="230" height="470" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+  <text x="52" y="120" class="zone">Client Browsers</text>
+
+  <rect x="52" y="138" width="198" height="190" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2" />
+  <text x="66" y="162" class="box-title">Collaborator Tab A</text>
+  <text x="66" y="182" class="badge">React 19 · Vite 8 Lazy</text>
+  <text x="66" y="204" class="box-text">• Tiptap v3 + Y.Doc CRDT</text>
+  <text x="66" y="222" class="box-text">• YjsSocketProvider + Carets</text>
+  <text x="66" y="240" class="box-text">• dnd-kit Kanban + Optimistic</text>
+  <text x="66" y="258" class="box-text">• Memory JWT + Web Locks</text>
+  <text x="66" y="276" class="box-text">• BroadcastChannel sync</text>
+  <text x="66" y="304" class="sub">Ctrl/Cmd+K Search · History</text>
+
+  <rect x="52" y="352" width="198" height="190" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2" />
+  <text x="66" y="376" class="box-title">Collaborator Tab B</text>
+  <text x="66" y="396" class="badge">Second Session / Peer</text>
+  <text x="66" y="418" class="box-text">• Live Yjs binary deltas</text>
+  <text x="66" y="436" class="box-text">• Real-time board events</text>
+  <text x="66" y="454" class="box-text">• user:&lt;id&gt; Notifications</text>
+  <text x="66" y="472" class="box-text">• Offline local Y.Doc buffer</text>
+  <text x="66" y="490" class="box-text">• State-vector resync</text>
+  <text x="66" y="518" class="sub">HttpOnly Refresh Cookie</text>
+
+  <!-- Edge / Nginx -->
+  <rect x="316" y="200" width="170" height="260" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />
+  <text x="332" y="224" class="zone">Edge Reverse Proxy</text>
+  <rect x="330" y="242" width="142" height="198" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.2" />
+  <text x="344" y="266" class="box-title">Nginx (:8080)</text>
+  <text x="344" y="286" class="badge">non-root unprivileged</text>
+  <text x="344" y="310" class="box-text">• SPA dist/ static cache</text>
+  <text x="344" y="328" class="box-text">• /api/ → :3001</text>
+  <text x="344" y="346" class="box-text">• /socket.io/ WS Upgrade</text>
+  <text x="344" y="364" class="box-text">• nosniff / DENY headers</text>
+  <text x="344" y="382" class="box-text">• Gzip static bundles</text>
+  <text x="344" y="414" class="sub">Dev uses Vite :5173</text>
+
+  <!-- Internal Docker Network Boundary -->
+  <rect x="528" y="96" width="556" height="470" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4" />
+  <text x="546" y="120" class="zone">Internal Network (No Host DB/Redis Ports Exposed in Prod Compose)</text>
+
+  <!-- NestJS Backend -->
+  <rect x="548" y="140" width="256" height="404" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5" />
+  <text x="564" y="164" class="box-title">NestJS 11 Backend (:3001, USER node)</text>
+  <text x="564" y="182" class="badge">Single Collaboration Node (P4-16)</text>
+
+  <rect x="564" y="198" width="224" height="148" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+  <text x="576" y="218" class="box-title">REST API (/api/v1)</text>
+  <text x="576" y="236" class="box-text">• Auth (Argon2id + SHA-256 families)</text>
+  <text x="576" y="253" class="box-text">• Live PG RBAC + CSRF Origin Guard</text>
+  <text x="576" y="270" class="box-text">• BoardsService (FOR UPDATE locks)</text>
+  <text x="576" y="287" class="box-text">• SearchService (InitPlan FTS+pg_trgm)</text>
+  <text x="576" y="304" class="box-text">• Comments, Invites, Activity, Health</text>
+  <text x="576" y="328" class="sub">Helmet · ValidationPipe · Throttler</text>
+
+  <rect x="564" y="362" width="224" height="164" rx="8" fill="#eff6ff" stroke="#93c5fd" />
+  <text x="576" y="382" class="box-title">Socket.IO Gateway (/collaboration)</text>
+  <text x="576" y="400" class="box-text">• server.use() pre-connect JWT auth</text>
+  <text x="576" y="417" class="box-text">• DocumentRoomManager (Y.Doc pool)</text>
+  <text x="576" y="434" class="box-text">• 2ms/64 Micro-Batch Group Commits</text>
+  <text x="576" y="451" class="box-text">• Isolated previewDoc + single JOIN auth</text>
+  <text x="576" y="468" class="box-text">• Debounced 50-row compaction</text>
+  <text x="576" y="485" class="box-text">• Post-commit board &amp; notif push</text>
+  <text x="576" y="510" class="sub">Graceful onModuleDestroy flush</text>
+
+  <!-- Postgres & Redis -->
+  <rect x="852" y="152" width="212" height="222" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.5" />
+  <text x="868" y="176" class="box-title">PostgreSQL 16 (Prisma 7)</text>
+  <text x="868" y="194" class="badge">ACID Source of Truth</text>
+  <text x="868" y="218" class="box-text">• users, refresh_tokens, invites</text>
+  <text x="868" y="236" class="box-text">• workspace_members (live RBAC)</text>
+  <text x="868" y="254" class="box-text">• documents + yjs_state + versions</text>
+  <text x="868" y="272" class="box-text">• document_updates (batch inserts)</text>
+  <text x="868" y="290" class="box-text">• search_vector (STORED GIN)</text>
+  <text x="868" y="308" class="box-text">• boards, board_columns, tasks</text>
+  <text x="868" y="326" class="box-text">• comments, notifications, activity</text>
+  <text x="868" y="354" class="sub">Isolated migrator container runs deploy</text>
+
+  <rect x="852" y="400" width="212" height="140" rx="10" fill="#ffffff" stroke="#b91c1c" stroke-width="1.5" />
+  <text x="868" y="424" class="box-title">Redis 7 (AOF)</text>
+  <text x="868" y="442" class="badge">Ephemeral Presence &amp; Health</text>
+  <text x="868" y="466" class="box-text">• Per-doc presence hashes</text>
+  <text x="868" y="484" class="box-text">• 90 s TTL + heartbeat refresh</text>
+  <text x="868" y="502" class="box-text">• Live PING /health probe</text>
+  <text x="868" y="524" class="sub">Zero persistent CRDT locks here</text>
+
+  <!-- Connections -->
+  <line x1="250" y1="230" x2="328" y2="295" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)" />
+  <line x1="250" y1="435" x2="328" y2="365" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)" />
+  <text x="268" y="254" class="edge-label">HTTPS</text>
+  <text x="272" y="424" class="edge-label">WSS</text>
+
+  <line x1="472" y1="295" x2="546" y2="270" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)" />
+  <line x1="472" y1="365" x2="546" y2="420" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)" marker-start="url(#arrow-blue)" />
+
+  <line x1="788" y1="258" x2="850" y2="258" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)" />
+  <line x1="788" y1="422" x2="850" y2="318" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)" />
+  <line x1="788" y1="468" x2="850" y2="468" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)" />
+</svg>
