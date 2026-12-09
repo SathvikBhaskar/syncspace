@@ -292,3 +292,27 @@ Permanent, append-only record of meaningful bugs, failed tests, unexpected behav
 - **Regression Tests Added:** Live `SyncSpace CI` execution (`backend` + `docker-build` jobs) on `ubuntu-latest`.
 - **Current Resolution Status:** RESOLVED
 - **Lessons Learned:** When supporting Node `20.19+` / `22.12+` / `24+` with lockfiles, validate `npm ci` compatibility against `npm@10` as well as local `npm@11` whenever nested multi-major dev dependencies (`chokidar` 4 vs 5) exist.
+
+---
+
+## ISS-012 — `smoke-docker.mjs` Checked `columns[].tasks` Instead of Top-Level `board.tasks` After Stack Restart
+
+- **Issue ID:** ISS-012
+- **Related Task ID:** Release Publication / CI Docker Compose Verification
+- **Date Identified:** 2026-12-09
+- **Expected Behavior:** After restarting `postgres`, `redis`, `backend`, and `frontend` in `SyncSpace CI #3` (`https://github.com/SathvikBhaskar/syncspace/actions/runs/48266212347`, commit `8f0ff2e`), Step 8 (`node scripts/smoke-docker.mjs --compose-project syncspace-ci-prod`) verifies that the moved Kanban task persisted in its destination column.
+- **Actual Behavior:** Multi-stage Docker build, health checks, `migrator` exit `0`, zero host ports on Postgres/Redis, non-root UIDs, full container restart, health recovery, post-restart login, and post-restart search persistence all passed, then `smoke-docker.mjs:364` failed asserting `(persistedDstCol?.tasks ?? []).some(...)`.
+- **Error Messages / Sanitized Logs:**
+  ```
+  AssertionError [ERR_ASSERTION]: Expected moved task <taskId> to persist in destination column after restart
+  ```
+- **Steps to Reproduce:** Inspect `BoardsService.getBoardDetail` (`backend/src/boards/boards.service.ts`) vs `scripts/smoke-docker.mjs:363-366`.
+- **Initial Hypotheses:** `GET /api/v1/boards/:boardId` returns `tasks` as a separate top-level array alongside `columns`, not nested inside `columns[i].tasks`.
+- **Investigation Performed:** Read `BoardsService.getBoardDetail` (`backend/src/boards/boards.service.ts`): confirms the API returns `{ ...board, myRole, columns, tasks }`. Local `--local-nginx` runs had previously passed because restart verification (`Step 7`) only executed when `--compose-project` was passed in CI.
+- **Root Cause:** Test script property-path mismatch (`persistedDstCol?.tasks` instead of `(postBoardJson?.tasks ?? []).find((t) => t.id === taskJson.id)?.columnId === dstCol.id`).
+- **Alternative Solutions Considered:** Nesting tasks inside columns in the REST response (rejected — breaking frontend API contract). Fixed the smoke verification assertion to match the documented REST schema.
+- **Fix Implemented:** Updated `scripts/smoke-docker.mjs` lines 363–367 to locate `taskJson.id` inside `postBoardJson.tasks` and assert `persistedTask?.columnId === dstCol.id`.
+- **Verification Results:** Executed via GitHub Actions `SyncSpace CI` (`docker-build` job) on `ubuntu-latest`.
+- **Regression Tests Added:** Live `scripts/smoke-docker.mjs --compose-project syncspace-ci-prod` restart recovery check in `.github/workflows/ci.yml`.
+- **Current Resolution Status:** RESOLVED
+- **Lessons Learned:** Always verify newly added post-restart script paths against live service return schemas, not assumptions about nested payloads.

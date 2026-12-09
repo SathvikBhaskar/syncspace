@@ -360,10 +360,11 @@ async function verifyEndpoints() {
       { headers: postHeaders },
     );
     assert.equal(postBoardRes.status, 200, 'Post-restart board fetch failed');
-    const persistedDstCol = (postBoardJson?.columns ?? []).find((c) => c.id === dstCol.id);
-    assert.ok(
-      (persistedDstCol?.tasks ?? []).some((t) => t.id === taskJson.id),
-      `Expected moved task ${taskJson.id} to persist in destination column after restart`,
+    const persistedTask = (postBoardJson?.tasks ?? []).find((t) => t.id === taskJson.id);
+    assert.equal(
+      persistedTask?.columnId,
+      dstCol.id,
+      `Expected moved task ${taskJson.id} to persist in destination column ${dstCol.id} after restart, got ${JSON.stringify(persistedTask)}`,
     );
     restartPersistenceVerified = true;
   }
