@@ -16,7 +16,7 @@ COPY src ./src
 RUN npm run build
 
 # Stage 2: Unprivileged non-root Nginx serving static bundle and proxying API/WS
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runner
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
