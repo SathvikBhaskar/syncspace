@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Archive, CheckCircle2, Trash2, X } from 'lucide-react';
 import { CommentThreadPanel } from '@/components/comments/CommentThreadPanel';
 import { Badge } from '@/components/ui/Badge';
@@ -73,6 +73,16 @@ function TaskDetailDrawerInner({
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const canWrite = myRole === 'OWNER' || myRole === 'ADMIN' || myRole === 'EDITOR';
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !confirmDelete) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [confirmDelete, onClose]);
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();

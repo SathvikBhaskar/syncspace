@@ -205,6 +205,13 @@ async function main() {
 
     // 1. Cold unauthenticated /login route measurement (separate clean context).
     const anonCtx = await browser.newContext();
+    const landingMetrics = await measureRoute(
+      anonCtx,
+      feOrigin,
+      '/',
+      'main h1',
+      assetMap,
+    );
     const loginMetrics = await measureRoute(
       anonCtx,
       feOrigin,
@@ -298,7 +305,7 @@ async function main() {
               gzipKb: f.gzipKb,
             })),
           },
-          routes: [loginMetrics, dashboardMetrics, editorMetrics, boardMetrics],
+          routes: [landingMetrics, loginMetrics, dashboardMetrics, editorMetrics, boardMetrics],
         },
         null,
         2,

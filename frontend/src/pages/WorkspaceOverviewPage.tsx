@@ -161,7 +161,7 @@ export function WorkspaceOverviewPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Recent Documents */}
-        <section className="rounded-lg border bg-[hsl(var(--card))] p-4">
+        <section className="min-w-0 rounded-lg border bg-[hsl(var(--card))] p-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <FileText className="h-4 w-4 text-[hsl(var(--primary))]" />
             Recent Documents
@@ -176,10 +176,10 @@ export function WorkspaceOverviewPage() {
                 <Link
                   key={doc.id}
                   to={`/workspaces/${workspace.id}/documents/${doc.id}`}
-                  className="flex items-center justify-between py-2 text-xs hover:underline"
+                  className="flex items-center justify-between gap-3 py-2 text-xs hover:underline"
                 >
-                  <span className="truncate font-medium">{doc.title}</span>
-                  <span className="shrink-0 text-[hsl(var(--muted-foreground))]">
+                  <span className="min-w-0 truncate font-medium">{doc.title}</span>
+                  <span className="shrink-0 whitespace-nowrap text-[hsl(var(--muted-foreground))]">
                     {new Date(doc.updatedAt).toLocaleDateString()}
                   </span>
                 </Link>
@@ -189,7 +189,7 @@ export function WorkspaceOverviewPage() {
         </section>
 
         {/* Recent Boards */}
-        <section className="rounded-lg border bg-[hsl(var(--card))] p-4">
+        <section className="min-w-0 rounded-lg border bg-[hsl(var(--card))] p-4">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <Kanban className="h-4 w-4 text-[hsl(var(--primary))]" />
@@ -223,7 +223,7 @@ export function WorkspaceOverviewPage() {
         </section>
 
         {/* Assigned Tasks */}
-        <section className="rounded-lg border bg-[hsl(var(--card))] p-4">
+        <section className="min-w-0 rounded-lg border bg-[hsl(var(--card))] p-4">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <SquareCheckBig className="h-4 w-4 text-[hsl(var(--primary))]" />
@@ -260,7 +260,7 @@ export function WorkspaceOverviewPage() {
         </section>
 
         {/* Upcoming Deadlines */}
-        <section className="rounded-lg border bg-[hsl(var(--card))] p-4">
+        <section className="min-w-0 rounded-lg border bg-[hsl(var(--card))] p-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Calendar className="h-4 w-4 text-[hsl(var(--primary))]" />
             Upcoming Deadlines
