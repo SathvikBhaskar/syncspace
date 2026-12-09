@@ -23,8 +23,11 @@ export function useFocusTrap(
     const focusTimer = window.setTimeout(() => {
       const container = containerRef.current;
       if (!container) return;
-      if (initialFocusRef?.current) {
-        initialFocusRef.current.focus();
+      const target =
+        initialFocusRef?.current ??
+        container.querySelector<HTMLElement>('[data-autofocus]:not([disabled])');
+      if (target) {
+        target.focus();
         return;
       }
       if (!container.contains(document.activeElement)) {

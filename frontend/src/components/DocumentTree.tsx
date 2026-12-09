@@ -378,7 +378,7 @@ export function DocumentTree({
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Engineering Spec"
             maxLength={160}
-            autoFocus
+            data-autofocus
             required
           />
           <div className="flex justify-end gap-2">

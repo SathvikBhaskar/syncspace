@@ -73,7 +73,7 @@ export function CreateWorkspaceModal({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Product Engineering"
-          autoFocus
+          data-autofocus
           required
         />
         <div className="space-y-1.5">

@@ -55,7 +55,7 @@ export function ConfirmDialog({
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             placeholder={requireTypedMatch}
-            autoFocus
+            data-autofocus
           />
         )}
         <div className="flex justify-end gap-2">
