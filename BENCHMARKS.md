@@ -234,4 +234,45 @@ Script: `node scripts/benchmark-phase4-collab.mjs` (`16` matrix runs across `2, 
 
 ---
 
+---
+
+## Phase 4 Search Profiling & Optimization Benchmarks (`P4-05` & `P4-07`, 2026-12-09)
+
+- **Environment:** `Windows_NT 10.0.26300 (x64)`, `AMD Ryzen 5 5600H x 12`, `15.34 GB RAM`, `Node v24.8.0`, PostgreSQL `16-alpine` (`syncspace_test` with `search_vector` stored generated weighted `tsvector` + GIN indexes).
+
+### `P4-05` vs `P4-07` `EXPLAIN (ANALYZE, BUFFERS)` Comparison (PostgreSQL Query Plans)
+
+| Dataset Tier | Mode / Query Kind | Planning (ms) | Execution (ms) | Shared Hit Blocks | Observed Plan Behavior |
+| :---: | :--- | :---: | :---: | :---: | :--- |
+| **1,500** (`1,000` tasks + `500` docs) | Legacy (`release` exact) | 1.90 | 71.47 | 103 | `Seq Scan` on `documents` & `tasks` recomputing `to_tsvector`, `similarity()`, `ts_headline()` per row |
+| **1,500** (`1,000` tasks + `500` docs) | Legacy (`kubernets` typo) | 2.30 | 49.58 | 103 | `Seq Scan` (`632` doc rows + `966` task rows filtered) |
+| **5,000** (`3,500` tasks + `1,500` docs) | Legacy (`release` exact) | 1.20 | 152.20 | 257 | `Seq Scan` recomputing `to_tsvector` + `ts_headline` over all `354` matching rows |
+| **5,000** (`3,500` tasks + `1,500` docs) | Legacy (`releas` prefix) | 1.46 | 157.84 | 257 | `Seq Scan` (`3,266` task rows filtered out) |
+| **5,000** (`3,500` tasks + `1,500` docs) | Optimized Stage 1 (`release` exact) | 1.92 | **40.67** | 660 | Precomputed `search_vector` + deferred `ts_headline` only on `<= 20` shortlisted rows (**-73.3% exec time**) |
+| **5,000** (`3,500` tasks + `1,500` docs) | Optimized Stage 1 (`kubern` prefix) | 1.11 | **21.81** | 660 | Precomputed `search_vector` + deferred `ts_headline` (**-86.2% vs legacy prefix**) |
+
+> Note on planner selectivity at 5,000 single-workspace rows: When 100% of seeded table rows belong to a single small workspace (~660 cached heap pages), PostgreSQL's cost optimizer estimates sequential heap scans of cached pages + precomputed `search_vector` matches faster than multi-entry GIN bitmap heap fetches, while multi-tenant production tables benefit automatically from `documents_search_vector_gin_idx` (`1,360 kB`), `tasks_search_vector_gin_idx` (`2,104 kB`), and `boards_search_vector_gin_idx` (`24 kB`).
+
+### `P4-07` End-to-End API Comparison — Controlled Corpus (`node scripts/benchmark-phase4-search.mjs`, `25` queries/tier)
+
+| Dataset Tier | Legacy p50 / p95 (ms) | Optimized p50 / p95 (ms) | p50 Improvement |
+| :---: | :---: | :---: | :---: |
+| **200** (`100` tasks + `100` docs) | 14.27 / 17.74 | 24.33 / 30.44 | +10.06 ms *(Stage 2 trigram fallback invoked when sparse)* |
+| **1,000** (`500` tasks + `500` docs) | 29.96 / 34.59 | **19.01 / 24.47** | **-36.5%** |
+| **1,500** (`1,000` tasks + `500` docs) | 38.51 / 43.40 | **21.00 / 29.76** | **-45.5% (`1.83x`)** |
+| **5,000** (`3,500` tasks + `1,500` docs) | 105.84 / 133.18 | **46.81 / 89.16** | **-55.8% (`2.26x`)** |
+
+- **Post-Yjs-Edit Search Freshness (`10` edits):** `10 / 10` immediate hits (`47.46 ms` p50, `78.38 ms` p95); document write round-trip with generated `search_vector` maintenance: `15.96 ms` p50.
+
+### `P4-07` Re-Run of Exact Phase 3 Workload (`node scripts/benchmark-phase3.mjs`, `SEARCH_MODE=optimized`)
+
+| Metric | Pre-Opt Reproduced Baseline | Post-Opt (`SEARCH_MODE=optimized`) | Improvement |
+| :--- | :---: | :---: | :---: |
+| Search @ `200` items (`p50` / `p95`) | 24.94 / 34.90 ms | 25.48 / 33.28 ms | Flat / -4.6% p95 |
+| Search @ `1,000` items (`p50` / `p95`) | 74.38 / 102.06 ms | **51.73 / 61.27 ms** | **-30.5% p50 / -40.0% p95** |
+| Search @ `1,500` items (`p50` / `p95`) | 155.17 / 179.72 ms | **41.20 / 80.95 ms** | **-73.4% p50 (`3.77x`) / -55.0% p95** |
+| Post-Yjs-Edit Freshness (`10` edits) | 10 / 10 (`46.80 ms` p50) | **10 / 10 (`30.50 ms` p50)** | **-34.8% (freshness preserved)** |
+
+---
+
 ## Planned Future Benchmarks (Phase 4 Remaining)
